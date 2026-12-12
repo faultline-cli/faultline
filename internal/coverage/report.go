@@ -511,7 +511,8 @@ func collectFixtureEvidence(root string) (fixtureEvidence, error) {
 
 	if layout, ok := fixtureLayoutForRoot(resolved); ok {
 		evidence.mode = "fixture-corpus"
-		for _, class := range []fixtures.Class{fixtures.ClassMinimal, fixtures.ClassReal, fixtures.ClassNoisy, fixtures.ClassStaging} {
+		// Unreviewed local staging fixtures cannot satisfy a release coverage gate.
+		for _, class := range []fixtures.Class{fixtures.ClassMinimal, fixtures.ClassReal, fixtures.ClassNoisy} {
 			loaded, err := fixtures.Load(layout, class)
 			if err != nil {
 				return fixtureEvidence{}, err

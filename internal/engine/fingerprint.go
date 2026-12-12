@@ -8,9 +8,13 @@ import (
 	"faultline/internal/model"
 )
 
-// fingerprint returns a short deterministic token derived from the playbook ID
+// Fingerprint returns a short deterministic token derived from the playbook ID
 // and the first evidence lines. It remains a stable top-level analysis field
 // for backwards-compatible output, but it is not used as the durable store key.
+func Fingerprint(result model.Result) string {
+	return fingerprint(result)
+}
+
 func fingerprint(result model.Result) string {
 	h := fnv.New32a()
 	h.Write([]byte(result.Playbook.ID))

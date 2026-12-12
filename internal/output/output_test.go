@@ -7,7 +7,6 @@ import (
 
 	"faultline/internal/model"
 	"faultline/internal/renderer"
-	tracereport "faultline/internal/trace"
 	"faultline/internal/workflow"
 )
 
@@ -308,10 +307,6 @@ func TestFormatAnalysisTextQuickTopN(t *testing.T) {
 	}
 }
 
-func boolPtr(value bool) *bool {
-	return &value
-}
-
 func TestFormatAnalysisMarkdownDetailed(t *testing.T) {
 	a := makeAnalysis("docker-auth", "Docker auth", "auth", 0.91, []string{"authentication required"})
 	a.Context = model.Context{Stage: "deploy"}
@@ -358,81 +353,6 @@ func TestFormatAnalysisMarkdownDetailed(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Fatalf("expected %q in markdown output, got:\n%s", want, text)
 		}
-	}
-}
-
-func TestFormatTraceTextIncludesRulesAndCompeting(t *testing.T) {
-	report := tracereport.Report{
-		Source: "stdin",
-		Playbook: model.Playbook{
-			ID:    "missing-executable",
-			Title: "Required executable or runtime binary missing",
-		},
-		Matched:         true,
-		Rank:            1,
-		Score:           2.10,
-		Confidence:      0.84,
-		OccurrenceCount: 2,
-		FirstSeenAt:     "2026-04-20T10:00:00Z",
-		LastSeenAt:      "2026-04-23T12:00:00Z",
-		Detector:        "log",
-		Rules: []tracereport.Rule{
-			{
-				Group:       "match.any",
-				Index:       0,
-				Pattern:     "no such file or directory",
-				Status:      tracereport.StatusMatched,
-				LineMatches: []tracereport.LineMatch{{Number: 12, Text: "exec /__e/node20/bin/node: no such file or directory"}},
-			},
-		},
-		Why: []string{"1 trigger rule matched explicit log evidence"},
-		Competing: []tracereport.Candidate{
-			{Status: "alternative", FailureID: "runtime-mismatch", Title: "Runtime mismatch", Reasons: []string{"version conflict wording was absent"}},
-		},
-	}
-
-	text := FormatTraceText(report, true, true, true)
-	for _, want := range []string{"TRACE  missing-executable", "Rule Evaluation", "MATCHED", "History", "line 12", "Why This Result", "Competing Matches"} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("expected %q in trace text, got:\n%s", want, text)
-		}
-	}
-}
-
-func TestFormatTraceJSONIncludesRules(t *testing.T) {
-	report := tracereport.Report{
-		Source: "stdin",
-		Playbook: model.Playbook{
-			ID:    "docker-auth",
-			Title: "Docker auth",
-		},
-		Matched:         true,
-		OccurrenceCount: 2,
-		FirstSeenAt:     "2026-04-20T10:00:00Z",
-		LastSeenAt:      "2026-04-23T12:00:00Z",
-		Rules: []tracereport.Rule{
-			{Group: "match.any", Index: 0, Pattern: "authentication required", Status: tracereport.StatusMatched},
-		},
-	}
-
-	data, err := FormatTraceJSON(report, false, false, false)
-	if err != nil {
-		t.Fatalf("FormatTraceJSON: %v", err)
-	}
-
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(data)), &payload); err != nil {
-		t.Fatalf("unmarshal trace JSON: %v", err)
-	}
-	if payload["playbook_id"] != "docker-auth" {
-		t.Fatalf("expected playbook_id docker-auth, got %v", payload["playbook_id"])
-	}
-	if payload["history"] == nil {
-		t.Fatalf("expected history object in trace JSON, got %v", payload["history"])
-	}
-	rules, ok := payload["rules"].([]any)
-	if !ok || len(rules) != 1 {
-		t.Fatalf("expected one rule in trace JSON, got %v", payload["rules"])
 	}
 }
 
@@ -518,20 +438,6 @@ func TestFormatAnalysisMarkdownNilAnalysis(t *testing.T) {
 	text := FormatAnalysisMarkdown(nil, 1, ModeQuick)
 	if !strings.Contains(text, "# No Match") {
 		t.Fatalf("expected markdown no-match heading, got %q", text)
-	}
-}
-
-// ── CI annotations ────────────────────────────────────────────────────────────
-
-func TestFormatCIAnnotations(t *testing.T) {
-	a := makeAnalysis("docker-auth", "Docker Auth", "auth", 1.0, nil)
-	a.Results[0].Playbook.Fix = "1. docker login"
-	out := FormatCIAnnotations(a, 1)
-	if !strings.Contains(out, "::warning") {
-		t.Errorf("expected ::warning annotation, got %q", out)
-	}
-	if !strings.Contains(out, "docker-auth") {
-		t.Errorf("expected playbook ID in annotation, got %q", out)
 	}
 }
 
@@ -1266,43 +1172,6 @@ func TestRepoContextJSONRoundTrip(t *testing.T) {
 	}
 	if parsed.HotfixSignals[0] != "hotfix signal" {
 		t.Errorf("HotfixSignals[0] = %q, want hotfix signal", parsed.HotfixSignals[0])
-	}
-}
-
-// ── firstMarkdownListItem ─────────────────────────────────────────────────────
-
-func TestFirstMarkdownListItemBullet(t *testing.T) {
-	got := firstMarkdownListItem("- first item\n- second item")
-	if got != "first item" {
-		t.Errorf("expected 'first item', got %q", got)
-	}
-}
-
-func TestFirstMarkdownListItemNumbered(t *testing.T) {
-	got := firstMarkdownListItem("1. numbered item\n2. second item")
-	if got != "numbered item" {
-		t.Errorf("expected 'numbered item', got %q", got)
-	}
-}
-
-func TestFirstMarkdownListItemParagraphBeforeList(t *testing.T) {
-	got := firstMarkdownListItem("Some text.\n\n- the bullet")
-	if got != "the bullet" {
-		t.Errorf("expected 'the bullet', got %q", got)
-	}
-}
-
-func TestFirstMarkdownListItemEmpty(t *testing.T) {
-	got := firstMarkdownListItem("")
-	if got != "" {
-		t.Errorf("expected empty for empty input, got %q", got)
-	}
-}
-
-func TestFirstMarkdownListItemNoBullet(t *testing.T) {
-	got := firstMarkdownListItem("just plain text\nno list here")
-	if got != "" {
-		t.Errorf("expected empty when no list item present, got %q", got)
 	}
 }
 

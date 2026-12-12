@@ -431,10 +431,6 @@ func TestSQLiteStoreListsFailureReports(t *testing.T) {
 	}
 }
 
-func boolPtr(value bool) *bool {
-	return &value
-}
-
 // ── nullableBool ──────────────────────────────────────────────────────────────
 
 func TestNullableBoolNilPointer(t *testing.T) {

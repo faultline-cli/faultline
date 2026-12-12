@@ -3,6 +3,9 @@ bin/
 dist/
 *.test
 coverage.out
+/gen-failure-docs
+/catalogue/
+/catalogue.tar.gz
 
 # Environment
 .env

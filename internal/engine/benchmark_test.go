@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -47,6 +48,37 @@ func BenchmarkAnalyzeRepresentativeCorpus(b *testing.B) {
 				b.Fatal("expected representative corpus log to match")
 			}
 		}
+	}
+}
+
+// Compare the caller-owned buffer path against streaming acquisition on a 1 MiB log.
+func BenchmarkAnalyzeBufferedLog(b *testing.B) {
+	data := []byte(strings.Repeat("build progress: compiling unchanged dependencies\n", 22000) + "/bin/sh: audit-tool: command not found\n")
+	for _, owned := range []bool{false, true} {
+		name := "reader"
+		if owned {
+			name = "owned"
+		}
+		b.Run(name, func(b *testing.B) {
+			eng := New(Options{PlaybookDir: repoPlaybookDir(nil), BayesEnabled: true})
+			if _, err := eng.Playbooks(); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.SetBytes(int64(len(data)))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				var err error
+				if owned {
+					_, err = eng.AnalyzeBytes(data)
+				} else {
+					_, err = eng.AnalyzeReader(bytes.NewReader(data))
+				}
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 

@@ -103,7 +103,7 @@ match:
 func TestCatalogDoesNotAutoLoadInstalledPacks(t *testing.T) {
 	bundled := t.TempDir()
 	home := t.TempDir()
-	installedRoot := filepath.Join(home, ".faultline", installedPacksSubdir, "team-pack")
+	installedRoot := filepath.Join(home, ".faultline", "packs", "team-pack")
 	if err := os.MkdirAll(filepath.Join(bundled, "log"), 0o755); err != nil {
 		t.Fatalf("mkdir bundled log dir: %v", err)
 	}

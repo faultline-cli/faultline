@@ -103,16 +103,6 @@ func (Service) Explain(id, playbookDir string, playbookPacks []string, format ou
 	return catalogService{}.Explain(id, playbookDir, playbookPacks, format, w)
 }
 
-// ListInstalledPacks prints the user-installed extra packs.
-func (Service) ListInstalledPacks(w io.Writer) error {
-	return catalogService{}.ListInstalledPacks(w)
-}
-
-// InstallPack installs a playbook pack into the user's persistent Faultline directory.
-func (Service) InstallPack(srcDir, name string, force bool, w io.Writer) error {
-	return catalogService{}.InstallPack(srcDir, name, force, w)
-}
-
 // Workflow analyzes the log and emits the deterministic follow-up handoff.
 func (Service) Workflow(ctx context.Context, r io.Reader, source string, opts AnalyzeOptions, mode workflow.Mode, jsonOut bool, w io.Writer) error {
 	a, err := analyzeLog(ctx, r, source, opts, "workflow", false)
@@ -316,7 +306,7 @@ func (Service) Batch(ctx context.Context, sources []string, opts AnalyzeOptions,
 		return fmt.Errorf("resolve working directory: %w", err)
 	}
 
-	batchEngine := engine.New(logEngineOptions(opts))
+	batchEngine := engine.NewWithContext(ctx, logEngineOptions(opts))
 	for _, src := range sources {
 		validatedPath, err := resolvePathWithinRoot(src, rootAbs)
 		if err != nil {
@@ -343,6 +333,9 @@ func (Service) Batch(ctx context.Context, sources []string, opts AnalyzeOptions,
 			entry.Title = top.Playbook.Title
 			entry.Category = top.Playbook.Category
 			entry.Severity = top.Playbook.Severity
+			if shouldIncludeHistoryOutput(opts) && a.Artifact != nil {
+				entry.History = a.Artifact.HistoryContext
+			}
 			result.Matched++
 
 			pat, ok := patternMap[top.Playbook.ID]

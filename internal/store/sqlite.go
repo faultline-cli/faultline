@@ -23,10 +23,27 @@ func openSQLite(path string) (Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create store directory: %w", err)
 	}
+	// SQLite otherwise creates files using the process umask. Evidence snapshots
+	// are private even when an explicit store lives in a shared directory.
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("create sqlite store: %w", err)
+	}
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite store: %w", err)
 	}
+	// These PRAGMAs are connection-local. A single persistent connection keeps
+	// transactions and all later operations under the same enforced settings.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 	if _, err := db.Exec(`PRAGMA foreign_keys = ON;`); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("enable sqlite foreign keys: %w", err)
@@ -86,11 +103,9 @@ func (s *sqliteStore) CompleteRun(ctx context.Context, handle RunHandle, params 
 	if err != nil {
 		return fmt.Errorf("begin store transaction: %w", err)
 	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	// Rollback is a no-op after commit and also covers errors returned from
+	// branches that do not assign the outer err variable.
+	defer tx.Rollback()
 
 	var topFailureID, topSignatureHash, fingerprint string
 	artifactJSON := ""

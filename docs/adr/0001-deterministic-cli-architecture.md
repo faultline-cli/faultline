@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-04-13
+- Amended by [repository audit remediation](../internal/audit-remediation.md):
+  retired trace command internals and isolated Team sync without changing Core diagnosis.
 
 ## Context
 
@@ -22,7 +24,8 @@ The architecture keeps these boundaries stable:
 - playbook loading and validation stay in `internal/playbooks`
 - ranking and evidence extraction stay in `internal/matcher`
 - local recurrence reporting stays in `internal/store` and `internal/app`
-- rule-by-rule trace payloads for internal diagnostics stay in `internal/trace`
+- evidence/scoring diagnostics stay in the supported analysis views; the retired
+  standalone trace stack is not maintained as an uncallable subsystem
 - rendering and serialization stay in `internal/output` and `internal/renderer`
 - repository enrichment stays in `internal/repo`
 - follow-up planning stays in `internal/workflow`

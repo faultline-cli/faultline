@@ -275,9 +275,6 @@ func TestRenderCatalogueJSONValid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("renderCatalogueJSON() error: %v", err)
 	}
-	if err := ValidateJSON(data); err != nil {
-		t.Fatalf("generated catalogue.json is not valid JSON: %v", err)
-	}
 	// Unmarshal and verify count.
 	var out []map[string]any
 	if err := json.Unmarshal(data, &out); err != nil {
@@ -323,9 +320,6 @@ func TestRenderManifestJSONValid(t *testing.T) {
 	data, err := renderManifestJSON(m)
 	if err != nil {
 		t.Fatalf("renderManifestJSON() error: %v", err)
-	}
-	if err := ValidateJSON(data); err != nil {
-		t.Fatalf("generated manifest is not valid JSON: %v", err)
 	}
 	var out map[string]any
 	if err := json.Unmarshal(data, &out); err != nil {
@@ -408,22 +402,6 @@ func TestValidateEntriesDuplicateSlug(t *testing.T) {
 	}
 	if err := ValidateEntries(entries); err == nil {
 		t.Errorf("ValidateEntries() expected duplicate slug error, got nil")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// ValidateJSON
-// ---------------------------------------------------------------------------
-
-func TestValidateJSONValid(t *testing.T) {
-	if err := ValidateJSON([]byte(`{"key":"value"}`)); err != nil {
-		t.Errorf("ValidateJSON() on valid JSON returned error: %v", err)
-	}
-}
-
-func TestValidateJSONInvalid(t *testing.T) {
-	if err := ValidateJSON([]byte(`{invalid`)); err == nil {
-		t.Errorf("ValidateJSON() on invalid JSON should return error")
 	}
 }
 

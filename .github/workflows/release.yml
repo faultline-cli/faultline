@@ -20,24 +20,34 @@ jobs:
       VERSION: ${{ github.event.inputs.version || github.ref_name }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+
+      - name: Validate release version
+        run: |
+          case "$VERSION" in
+            ''|.|..|*[!A-Za-z0-9._-]*) echo 'invalid release version' >&2; exit 1 ;;
+          esac
 
       - name: Run release validation
         run: WITH_DOCKER=1 IMAGE=faultline-release-smoke make release-check VERSION="$VERSION"
 
       - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: faultline-${{ env.VERSION }}
-          path: dist/releases/${{ env.VERSION }}/*.tar.gz
+          path: |
+            dist/releases/${{ env.VERSION }}/*.tar.gz
+            dist/releases/${{ env.VERSION }}/SHA256SUMS
 
       - name: Publish GitHub release assets
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          files: dist/releases/${{ env.VERSION }}/*.tar.gz
+          files: |
+            dist/releases/${{ env.VERSION }}/*.tar.gz
+            dist/releases/${{ env.VERSION }}/SHA256SUMS

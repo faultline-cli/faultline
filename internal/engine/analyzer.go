@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -56,6 +57,7 @@ type Options struct {
 
 // Engine orchestrates log analysis against loaded playbooks.
 type Engine struct {
+	ctx             context.Context
 	opts            Options
 	catalog         playbookCatalog
 	registry        detectorRegistry
@@ -75,7 +77,13 @@ type repoSnapshot struct {
 
 // New returns a new Engine configured with opts.
 func New(opts Options) *Engine {
+	return NewWithContext(context.Background(), opts)
+}
+
+// NewWithContext creates a request-scoped engine whose git enrichment is cancellable.
+func NewWithContext(ctx context.Context, opts Options) *Engine {
 	engine := &Engine{
+		ctx:             ctx,
 		opts:            opts,
 		catalog:         newCatalog(opts.PlaybookDir, opts.PlaybookPackDirs),
 		registry:        detectors.NewRegistry(logdetector.Detector{}, sourcedetector.Detector{}),
@@ -105,16 +113,25 @@ func (e *Engine) AnalyzePath(path string) (*model.Analysis, error) {
 // When no playbook matches, the analysis is still returned (with an empty
 // Results slice) alongside ErrNoMatch so callers can include context in output.
 func (e *Engine) AnalyzeReader(r io.Reader) (*model.Analysis, error) {
+	data, err := ReadLogInput(r)
+	if err != nil {
+		return nil, err
+	}
+	return e.AnalyzeBytes(data)
+}
+
+// AnalyzeBytes analyzes an already-owned log buffer without reading/copying it again.
+func (e *Engine) AnalyzeBytes(data []byte) (*model.Analysis, error) {
+	if len(data) > MaxLogInputBytes {
+		return nil, ErrInputTooLarge
+	}
 	pbs, err := e.loadPlaybooks()
 	if err != nil {
 		return nil, err
 	}
 	packProv := playbooks.ProvenanceFromPlaybooks(pbs)
 
-	lines, err := readLines(r)
-	if err != nil {
-		return nil, err
-	}
+	lines := linesFromLog(data)
 	if len(lines) == 0 {
 		return nil, ErrNoInput
 	}
@@ -310,7 +327,7 @@ func (e *Engine) loadRepoSnapshotFromPath(repoPath string, changeSet detectors.C
 	if sinceStr == "" {
 		sinceStr = "30d"
 	}
-	scanner, err := repo.NewScanner(repoPath)
+	scanner, err := repo.NewScannerContext(e.ctx, repoPath)
 	if err != nil {
 		return &repoSnapshot{state: stateFromChangeSet(repoPath, changeSet)}
 	}
@@ -436,79 +453,6 @@ func stateFromChangeSet(root string, changeSet detectors.ChangeSet) *scoring.Rep
 		Root:         root,
 		ChangedFiles: files,
 	}
-}
-
-func mergeRepoStates(states ...*scoring.RepoState) *scoring.RepoState {
-	var merged *scoring.RepoState
-	for _, state := range states {
-		if state == nil {
-			continue
-		}
-		if merged == nil {
-			copyState := *state
-			copyState.ChangedFiles = append([]string(nil), state.ChangedFiles...)
-			copyState.RecentFiles = append([]string(nil), state.RecentFiles...)
-			copyState.HotspotDirs = append([]string(nil), state.HotspotDirs...)
-			copyState.HotfixSignals = append([]string(nil), state.HotfixSignals...)
-			copyState.DriftSignals = append([]string(nil), state.DriftSignals...)
-			copyState.TopologySignals = append([]string(nil), state.TopologySignals...)
-			copyState.TestsNewlyFailing = append([]string(nil), state.TestsNewlyFailing...)
-			copyState.ErrorsAdded = append([]string(nil), state.ErrorsAdded...)
-			copyState.EnvDiff = cloneDeltaEnvDiff(state.EnvDiff)
-			merged = &copyState
-			continue
-		}
-		if merged.Root == "" {
-			merged.Root = state.Root
-		}
-		if merged.Provider == "" {
-			merged.Provider = state.Provider
-		}
-		merged.ChangedFiles = dedupeSortedStrings(append(merged.ChangedFiles, state.ChangedFiles...))
-		merged.RecentFiles = dedupeSortedStrings(append(merged.RecentFiles, state.RecentFiles...))
-		merged.HotspotDirs = dedupeSortedStrings(append(merged.HotspotDirs, state.HotspotDirs...))
-		merged.HotfixSignals = dedupeSortedStrings(append(merged.HotfixSignals, state.HotfixSignals...))
-		merged.DriftSignals = dedupeSortedStrings(append(merged.DriftSignals, state.DriftSignals...))
-		merged.TopologySignals = dedupeSortedStrings(append(merged.TopologySignals, state.TopologySignals...))
-		merged.TestsNewlyFailing = dedupeSortedStrings(append(merged.TestsNewlyFailing, state.TestsNewlyFailing...))
-		merged.ErrorsAdded = dedupeSortedStrings(append(merged.ErrorsAdded, state.ErrorsAdded...))
-		for key, value := range state.EnvDiff {
-			if merged.EnvDiff == nil {
-				merged.EnvDiff = map[string]model.DeltaEnvChange{}
-			}
-			merged.EnvDiff[key] = value
-		}
-	}
-	return merged
-}
-
-func dedupeSortedStrings(values []string) []string {
-	seen := map[string]struct{}{}
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		if _, ok := seen[value]; ok {
-			continue
-		}
-		seen[value] = struct{}{}
-		out = append(out, value)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func cloneDeltaEnvDiff(in map[string]model.DeltaEnvChange) map[string]model.DeltaEnvChange {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make(map[string]model.DeltaEnvChange, len(in))
-	for key, value := range in {
-		out[key] = value
-	}
-	return out
 }
 
 func changedFilesFromChangeSet(changeSet detectors.ChangeSet) []string {
@@ -679,6 +623,10 @@ func readLines(r io.Reader) ([]model.Line, error) {
 		return nil, err
 	}
 
+	return linesFromLog(data), nil
+}
+
+func linesFromLog(data []byte) []model.Line {
 	parts := strings.Split(CanonicalizeLog(string(data)), "\n")
 	lines := make([]model.Line, 0, len(parts))
 	for n, part := range parts {
@@ -686,13 +634,15 @@ func readLines(r io.Reader) ([]model.Line, error) {
 		if orig == "" {
 			continue
 		}
+		// CanonicalizeLog already stripped unstable fragments and whitespace.
+		// Only case-fold here rather than running every sanitizer a second time.
 		lines = append(lines, model.Line{
 			Original:   orig,
-			Normalized: NormalizeLine(orig),
+			Normalized: strings.ToLower(orig),
 			Number:     n + 1,
 		})
 	}
-	return lines, nil
+	return lines
 }
 
 func rawLogFromLines(lines []model.Line) string {

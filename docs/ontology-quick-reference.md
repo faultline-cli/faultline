@@ -43,8 +43,10 @@ Common domain values in the bundled catalog include:
 
 Fixture-evidence reporting remains implemented in `internal/coverage` for
 maintainer automation, but it is no longer exposed as a general CLI command.
-The default CLI surface stays centered on diagnosis, workflow handoff, and pack
-inspection.
+Run `make coverage-check` to verify accepted positive fixture evidence for all
+log playbooks, or `go run ./tools/check-coverage --json` for the detailed report.
+The default CLI stays centered on diagnosis, workflow handoff, and catalog
+inspection through `list`/`explain`.
 
 Unsupported historical examples:
 

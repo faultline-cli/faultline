@@ -297,25 +297,6 @@ func (r Renderer) renderRepoContext(repo *model.RepoContext) string {
 	return strings.Join(lines, "\n")
 }
 
-func (r Renderer) renderRanking(ranking *model.Ranking) string {
-	if ranking == nil {
-		return ""
-	}
-	var lines []string
-	lines = append(lines, fmt.Sprintf("- mode: %s", ranking.Mode))
-	lines = append(lines, fmt.Sprintf("- version: %s", ranking.Version))
-	lines = append(lines, fmt.Sprintf("- baseline: %.2f", ranking.BaselineScore))
-	lines = append(lines, fmt.Sprintf("- prior: %.2f", ranking.Prior))
-	lines = append(lines, fmt.Sprintf("- final: %.2f", ranking.FinalScore))
-	for _, item := range ranking.StrongestPositive {
-		lines = append(lines, "- positive: "+item)
-	}
-	for _, item := range ranking.StrongestNegative {
-		lines = append(lines, "- negative: "+item)
-	}
-	return strings.Join(lines, "\n")
-}
-
 func (r Renderer) renderDelta(delta *model.Delta) string {
 	if delta == nil {
 		return ""

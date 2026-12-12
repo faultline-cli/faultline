@@ -28,7 +28,7 @@ faultline workflow ci.log --json --mode agent
 If you need a pinned version instead of the latest release:
 
 ```bash
-VERSION=<tag> curl -fsSL https://raw.githubusercontent.com/faultline-cli/faultline/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/faultline-cli/faultline/main/install.sh | VERSION=<tag> sh
 faultline analyze ci.log
 ```
 
@@ -55,13 +55,28 @@ Release archives are published as `faultline_<version>_<os>_<arch>.tar.gz` on th
 
 ```bash
 VERSION=<tag>
-curl -fL "https://github.com/faultline-cli/faultline/releases/download/${VERSION}/faultline_${VERSION}_linux_amd64.tar.gz" -o faultline.tar.gz
-tar -xzf faultline.tar.gz
+archive="faultline_${VERSION}_linux_amd64.tar.gz"
+curl -fL "https://github.com/faultline-cli/faultline/releases/download/${VERSION}/${archive}" -o "$archive"
+curl -fL "https://github.com/faultline-cli/faultline/releases/download/${VERSION}/SHA256SUMS" -o SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+tar -xzf "$archive"
 cd "faultline_${VERSION}_linux_amd64"
 ./faultline analyze build.log
 ```
 
-The installer places bundled playbooks under the install prefix and configures `FAULTLINE_PLAYBOOK_DIR` for the wrapper it places on `PATH`.
+The installer verifies the selected archive against the release's `SHA256SUMS`
+before extraction or installation. Releases without that manifest are rejected;
+publish matching checksums before rolling out this installer for an older tag.
+On macOS it uses `shasum -a 256` instead of `sha256sum`. Checksums verify integrity
+against published metadata, not independent authenticity: signed provenance is
+not yet shipped.
+
+Each successful installation stages a complete immutable directory under
+`<prefix>/lib/faultline/versions/`, then atomically publishes a wrapper on `PATH`
+with its matching `FAULTLINE_PLAYBOOK_DIR`. Failed checksum verification or
+staging does not remove the previous installation. Old version directories are
+retained for manual rollback/removal; do not remove the version referenced by
+the active wrapper.
 
 For provider-specific wrapper contracts, see `docs/github-action-contract.md` and `docs/gitlab-ci-contract.md`.
 
@@ -85,7 +100,11 @@ Public release tarballs should contain:
 - `playbooks/bundled/`
 - `README.md`
 
-Archives are written to `dist/releases/<version>/` by `make release-snapshot VERSION=<tag>`.
+Archives and a `SHA256SUMS` manifest are written to `dist/releases/<version>/`
+by `make release-snapshot VERSION=<tag>`. Archive entries have stable ordering,
+owner/group metadata, permissions, and timestamps. `SOURCE_DATE_EPOCH` overrides
+the default source-commit timestamp; gzip metadata is normalized too.
+`make release-repro` builds the native archive twice and compares checksums.
 
 The current release snapshot script builds archives for:
 
@@ -99,6 +118,10 @@ Tagged releases should continue to run this sequence:
 
 1. `make release-check VERSION=<tag>`
 2. `WITH_DOCKER=1 IMAGE=faultline-release-smoke make release-check VERSION=<tag>` when the container contract changed
-3. publish release archives to the GitHub release created from that tag
+3. publish release archives **and SHA256SUMS** to the GitHub release created from that tag
 
-`make release-check` already includes `make test`, `make fixture-check`, `make review`, `make release-snapshot`, and `make smoke-release`.
+`make release-check` includes tests, accepted-fixture regression and coverage,
+Bayes comparison, playbook review, generated-doc checks, CLI smoke tests,
+catalogue validation, archive generation/checksum verification, release smoke,
+and native archive reproducibility. CI also runs race tests, workflow linting,
+vet, and reachable-vulnerability checks.

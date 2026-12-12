@@ -1,4 +1,5 @@
-package app
+// Package team owns explicitly requested, authenticated Team application flows.
+package team
 
 import (
 	"bytes"
@@ -30,7 +31,7 @@ type syncCredentials struct {
 }
 
 // Sync pushes the artifact from `faultline analyze --json` to Faultline Teams.
-func (Service) Sync(ctx context.Context, r io.Reader, opts SyncOptions, w io.Writer) error {
+func Sync(ctx context.Context, r io.Reader, opts SyncOptions, w io.Writer) error {
 	projectID := strings.TrimSpace(firstNonEmptySync(opts.ProjectID, os.Getenv("FAULTLINE_PROJECT")))
 	if projectID == "" {
 		return fmt.Errorf("--project is required (or set FAULTLINE_PROJECT)")

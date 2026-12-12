@@ -34,6 +34,7 @@ func prepareAnalysisWithStore(ctx context.Context, a *model.Analysis, rawInput s
 	if err != nil {
 		return prepared, err
 	}
+	cfg.ScopeDir = opts.RepoPath
 	st, info, err := store.OpenBestEffort(cfg)
 	if err != nil {
 		return prepared, err
@@ -46,15 +47,18 @@ func prepareAnalysisWithStore(ctx context.Context, a *model.Analysis, rawInput s
 	now := optionNow(opts)
 	historyEnabled := info.Mode != store.ModeOff && !info.Degraded
 	historyOutput := shouldIncludeHistoryOutput(opts)
-	snapshots := captureHistorySnapshots(ctx, st, prepared)
-
-	withoutHistory := applySignatureSnapshots(prepared, snapshots)
-	withoutCurrent := applyHistorySnapshots(prepared, snapshots, now, false)
-	withCurrent := applyHistorySnapshots(prepared, snapshots, now, persist && historyEnabled)
-	withoutHistory = artifact.Sync(withoutHistory)
-	withoutCurrent = artifact.Sync(withoutCurrent)
-	withCurrent = artifact.Sync(withCurrent)
-	if persist && historyEnabled && len(withCurrent.Results) > 0 {
+	// Disabled/read-only history should not query SQL or construct unused variants.
+	snapshots := make([]historySnapshot, len(prepared.Results))
+	if historyEnabled && (historyOutput || persist) {
+		snapshots = captureHistorySnapshots(ctx, st, prepared)
+	} else {
+		for i, result := range prepared.Results {
+			snapshots[i].signature = store.SignatureForResult(result)
+		}
+	}
+	withoutHistory := artifact.Sync(applySignatureSnapshots(prepared, snapshots))
+	if persist && historyEnabled && len(prepared.Results) > 0 {
+		withCurrent := artifact.Sync(applyHistorySnapshots(prepared, snapshots, now, true))
 		if hash, err := output.HashAnalysisOutput(withCurrent); err == nil {
 			withCurrent.OutputHash = hash
 		}
@@ -81,7 +85,8 @@ func prepareAnalysisWithStore(ctx context.Context, a *model.Analysis, rawInput s
 		}
 	}
 
-	if historyOutput {
+	if historyOutput && historyEnabled {
+		withoutCurrent := artifact.Sync(applyHistorySnapshots(prepared, snapshots, now, false))
 		if hash, err := output.HashAnalysisOutput(withoutCurrent); err == nil {
 			withoutCurrent.OutputHash = hash
 		}

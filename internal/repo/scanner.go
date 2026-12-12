@@ -19,12 +19,18 @@ type Scanner struct {
 	// Root is the absolute path to the repository root (the directory
 	// containing the .git entry).
 	Root string
+	ctx  context.Context
 }
 
 // NewScanner returns a Scanner rooted at the nearest git repository ancestor
 // of dir. If dir is empty or ".", the current working directory is used.
 // Returns an error if no git repository can be found.
 func NewScanner(dir string) (*Scanner, error) {
+	return NewScannerContext(context.Background(), dir)
+}
+
+// NewScannerContext binds git subprocesses to the analysis caller's lifetime.
+func NewScannerContext(ctx context.Context, dir string) (*Scanner, error) {
 	if dir == "" || dir == "." {
 		var err error
 		dir, err = os.Getwd()
@@ -42,7 +48,7 @@ func NewScanner(dir string) (*Scanner, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Scanner{Root: root}, nil
+	return &Scanner{Root: root, ctx: ctx}, nil
 }
 
 // gitCommandTimeout caps how long a single git invocation may run.
@@ -57,7 +63,11 @@ const gitRootSearchDepth = 50
 // error that includes the stderr text. Each invocation is bounded by
 // gitCommandTimeout to prevent hangs on slow or unresponsive git operations.
 func (s *Scanner) Run(args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), gitCommandTimeout)
+	parent := s.ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, gitCommandTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = s.Root

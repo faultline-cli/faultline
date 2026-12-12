@@ -17,6 +17,10 @@ func newBatchCommand() *cobra.Command {
 		noHistory    bool
 		noStore      bool
 		storePath    string
+		gitContext   bool
+		gitSince     string
+		repoPath     string
+		bayes        bool
 	)
 
 	cmd := &cobra.Command{
@@ -51,6 +55,13 @@ func newBatchCommand() *cobra.Command {
 					Format: resolvedFormat,
 					JSON:   resolvedJSON,
 				},
+				ProviderOptions: app.ProviderOptions{
+					GitContextEnabled: gitContext,
+					GitSince:          gitSince,
+					RepoPath:          repoPath,
+				},
+				BayesEnabled:     bayes,
+				History:          resolveStoreHistoryOutput(history, noHistory, noStore, storePath),
 				PlaybookDir:      playbookDir,
 				PlaybookPackDirs: playbookPack,
 				Store:            resolveStoreSetting(history, noHistory, noStore, storePath),
@@ -67,6 +78,7 @@ func newBatchCommand() *cobra.Command {
 	cmd.Flags().BoolVar(&noHistory, "no-history", false, "disable local history store for this run")
 	cmd.Flags().BoolVar(&noStore, "no-store", false, "disable the local forensic store")
 	cmd.Flags().StringVar(&storePath, "store", "", "configure the local forensic store: auto|off|/path/to/store.db")
+	addDiagnosisFlags(cmd, &gitContext, &gitSince, &repoPath, &bayes)
 	_ = cmd.Flags().MarkHidden("no-history")
 	_ = cmd.Flags().MarkHidden("no-store")
 	_ = cmd.Flags().MarkHidden("store")

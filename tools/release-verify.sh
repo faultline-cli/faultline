@@ -1,39 +1,10 @@
 #!/bin/sh
 
+# Keep the script entry point on exactly the same gates as make release-check.
 set -eu
-
+ROOT_DIR="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 VERSION="${VERSION:-dev}"
 WITH_DOCKER="${WITH_DOCKER:-0}"
-
-printf '%s\n' "release verification: go test ./..."
-go test ./...
-
-printf '%s\n' "release verification: make fixture-check"
-make fixture-check
-
-printf '%s\n' "release verification: make bayes-check"
-make bayes-check
-
-printf '%s\n' "release verification: make review"
-make review
-
-printf '%s\n' "release verification: make docs-check"
-make docs-check
-
-printf '%s\n' "release verification: make cli-smoke"
-make cli-smoke
-
-if [ "$VERSION" != "dev" ]; then
-	printf '%s\n' "release verification: make release-snapshot smoke-release"
-	make release-snapshot VERSION="$VERSION"
-	make smoke-release VERSION="$VERSION"
-else
-	printf '%s\n' "skipping release archive smoke (set VERSION=<tag> to include it)"
-fi
-
-if [ "$WITH_DOCKER" = "1" ]; then
-	printf '%s\n' "release verification: make docker-smoke"
-	make docker-smoke
-else
-	printf '%s\n' "skipping docker-smoke (set WITH_DOCKER=1 to include it)"
-fi
+case "$VERSION" in ''|.|..|*[!A-Za-z0-9._-]*) printf '%s\n' 'invalid release version' >&2; exit 1 ;; esac
+cd "$ROOT_DIR"
+exec make release-check VERSION="$VERSION" WITH_DOCKER="$WITH_DOCKER"

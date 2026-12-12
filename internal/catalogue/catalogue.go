@@ -24,8 +24,7 @@ import (
 	"time"
 
 	"faultline/internal/model"
-
-	"gopkg.in/yaml.v3"
+	"faultline/internal/playbooks"
 )
 
 // knownEcosystems is the set of tag values recognised as public-facing
@@ -158,7 +157,7 @@ type ExportOptions struct {
 }
 
 // Export generates the full catalogue export into opts.OutDir.
-// It is safe to call multiple times; existing files are overwritten.
+// Repeated exports replace only a validated, generator-owned output directory.
 func Export(opts ExportOptions) error {
 	if opts.SrcDir == "" {
 		opts.SrcDir = "playbooks/bundled"
@@ -171,16 +170,7 @@ func Export(opts ExportOptions) error {
 	if err != nil {
 		return fmt.Errorf("generate catalogue: %w", err)
 	}
-	for _, f := range files {
-		fullPath := filepath.Join(opts.OutDir, filepath.FromSlash(f.relPath))
-		if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
-			return fmt.Errorf("mkdir %s: %w", filepath.Dir(fullPath), err)
-		}
-		if err := os.WriteFile(fullPath, f.content, 0o644); err != nil {
-			return fmt.Errorf("write %s: %w", fullPath, err)
-		}
-	}
-	return nil
+	return publish(files, opts.SrcDir, opts.OutDir)
 }
 
 // ---------------------------------------------------------------------------
@@ -204,37 +194,21 @@ type sourcePlaybook struct {
 // ---------------------------------------------------------------------------
 
 func loadPlaybooks(srcDir string) ([]sourcePlaybook, error) {
-	var out []sourcePlaybook
-	err := filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".yaml") {
-			return nil
-		}
-		data, readErr := os.ReadFile(path)
-		if readErr != nil {
-			return fmt.Errorf("read %s: %w", path, readErr)
-		}
-		var pb model.Playbook
-		if decodeErr := yaml.Unmarshal(data, &pb); decodeErr != nil {
-			return fmt.Errorf("parse %s: %w", path, decodeErr)
-		}
-		if pb.ID == "" {
-			return nil // skip malformed/meta files
-		}
-		rel, relErr := filepath.Rel(".", path)
-		if relErr != nil {
-			rel = path
-		}
-		out = append(out, sourcePlaybook{
-			Playbook:  pb,
-			SourceRel: filepath.ToSlash(rel),
-		})
-		return nil
-	})
+	pbs, err := playbooks.NewCatalog(srcDir).Load()
 	if err != nil {
 		return nil, err
+	}
+	out := make([]sourcePlaybook, 0, len(pbs))
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	for _, pb := range pbs {
+		path := pb.Metadata.SourceFile
+		if rel, err := filepath.Rel(cwd, path); err == nil {
+			path = rel
+		}
+		out = append(out, sourcePlaybook{Playbook: pb, SourceRel: filepath.ToSlash(path)})
 	}
 	return out, nil
 }
@@ -387,7 +361,18 @@ func generateAll(pbs []sourcePlaybook, opts ExportOptions) ([]catalogueFile, err
 		return SlugFromID(sorted[i].ID) < SlugFromID(sorted[j].ID)
 	})
 
+	for _, pb := range sorted {
+		if err := ValidateSlug(SlugFromID(pb.ID)); err != nil {
+			return nil, err
+		}
+	}
 	entries := BuildEntries(sorted)
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("catalogue must contain at least one entry")
+	}
+	if err := ValidateEntries(entries); err != nil {
+		return nil, err
+	}
 
 	var files []catalogueFile
 
@@ -418,13 +403,7 @@ func generateAll(pbs []sourcePlaybook, opts ExportOptions) ([]catalogueFile, err
 	})
 
 	// catalogue.manifest.json
-	manifest := Manifest{
-		SourceRepo:       opts.SourceRepo,
-		SourceCommit:     opts.SourceCommit,
-		GeneratedAt:      generatedAt(opts),
-		FailureCount:     len(entries),
-		GeneratorVersion: opts.GeneratorVersion,
-	}
+	manifest := BuildManifest(opts, len(entries))
 	manifestContent, err := renderManifestJSON(manifest)
 	if err != nil {
 		return nil, err
@@ -667,11 +646,153 @@ func ValidateEntries(entries []Entry) error {
 	return nil
 }
 
-// ValidateJSON returns nil when data is well-formed JSON.
-func ValidateJSON(data []byte) error {
-	var v any
-	if err := json.Unmarshal(data, &v); err != nil {
-		return fmt.Errorf("invalid JSON: %w", err)
+// ValidateDirectory checks the index, manifest, frontmatter, and exact generated
+// file set. Unexpected files and symlinks are rejected, never deleted.
+func ValidateDirectory(dir string) error {
+	var entries []Entry
+	data, err := os.ReadFile(filepath.Join(dir, "catalogue.json"))
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return fmt.Errorf("parse catalogue index: %w", err)
+	}
+	if len(entries) == 0 {
+		return fmt.Errorf("catalogue must contain at least one entry")
+	}
+	if err := ValidateEntries(entries); err != nil {
+		return err
+	}
+	var manifest Manifest
+	data, err = os.ReadFile(filepath.Join(dir, "catalogue.manifest.json"))
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return fmt.Errorf("parse catalogue manifest: %w", err)
+	}
+	if manifest.FailureCount != len(entries) {
+		return fmt.Errorf("manifest count %d differs from index count %d", manifest.FailureCount, len(entries))
+	}
+	expected := map[string]bool{"catalogue.json": true, "catalogue.manifest.json": true}
+	for _, e := range entries {
+		rel := "failures/" + e.Slug + ".md"
+		expected[rel] = true
+		page, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			return err
+		}
+		frontmatter, err := RenderFrontmatter(e)
+		if err != nil {
+			return err
+		}
+		if !bytes.HasPrefix(page, frontmatter) {
+			return fmt.Errorf("frontmatter does not match index: %s", rel)
+		}
+	}
+	return filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("catalogue contains symlink: %s", rel)
+		}
+		if entry.IsDir() && (rel == "." || rel == "failures") {
+			return nil
+		}
+		if entry.IsDir() || !entry.Type().IsRegular() || !expected[rel] {
+			return fmt.Errorf("unexpected catalogue path: %s", rel)
+		}
+		return nil
+	})
+}
+
+func publish(files []catalogueFile, srcDir, outDir string) error {
+	if strings.TrimSpace(outDir) == "" {
+		return fmt.Errorf("catalogue output directory is required")
+	}
+	out, err := filepath.Abs(outDir)
+	if err != nil {
+		return err
+	}
+	src, err := filepath.EvalSymlinks(srcDir)
+	if err != nil {
+		return err
+	}
+	src, err = filepath.Abs(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return err
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(out))
+	if err != nil {
+		return err
+	}
+	out = filepath.Join(parent, filepath.Base(out))
+	if within(out, src) || within(src, out) {
+		return fmt.Errorf("catalogue output must not overlap source directory")
+	}
+	exists := false
+	if info, err := os.Lstat(out); err == nil {
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("catalogue output must be a real directory")
+		}
+		names, err := os.ReadDir(out)
+		if err != nil {
+			return err
+		}
+		if len(names) > 0 {
+			if err := ValidateDirectory(out); err != nil {
+				return fmt.Errorf("refuse to replace unowned or invalid catalogue: %w", err)
+			}
+		}
+		exists = true
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	stage, err := os.MkdirTemp(parent, ".faultline-catalogue-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	if err := os.Chmod(stage, 0o755); err != nil {
+		return err
+	}
+	for _, f := range files {
+		path := filepath.Join(stage, filepath.FromSlash(f.relPath))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, f.content, 0o644); err != nil {
+			return err
+		}
+	}
+	if err := ValidateDirectory(stage); err != nil {
+		return err
+	}
+	backup := stage + ".previous"
+	if exists {
+		if err := os.Rename(out, backup); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(stage, out); err != nil {
+		if exists {
+			if restoreErr := os.Rename(backup, out); restoreErr != nil {
+				return fmt.Errorf("publish: %v; restore: %w (previous output at %s)", err, restoreErr, backup)
+			}
+		}
+		return err
+	}
+	if exists {
+		return os.RemoveAll(backup)
 	}
 	return nil
 }

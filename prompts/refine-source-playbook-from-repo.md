@@ -1,10 +1,11 @@
 # Refine Source-Playbook From Repo
 
-Use this workflow when `faultline inspect` or `faultline guard` surfaces a repository-local risk that belongs in a bundled `source` playbook.
+Use this workflow when `faultline inspect` surfaces a repository-local risk that belongs in a bundled `source` playbook.
 
 ## Inputs
 
 Read before starting:
+
 - [`SYSTEM.md`](../SYSTEM.md)
 - [`docs/detectors.md`](../docs/detectors.md)
 - [`docs/fixture-corpus.md`](../docs/fixture-corpus.md)
@@ -25,7 +26,7 @@ Turn a repository-local source finding into one of two explicit outcomes:
 1. Start from the repository finding, not the prose.
 2. Run the current source surfaces first:
    - `faultline inspect .`
-   - `faultline guard .`
+   - `faultline inspect . --json`
 3. Compare the result against the nearest source playbook with `faultline explain <id>`.
 4. Decide whether the nearest playbook can be tightened or whether a new source playbook is justified.
 5. Keep repository-local evidence in `internal/engine/testdata/source/` instead of promoting it into the real fixture corpus.
@@ -45,7 +46,7 @@ Turn a repository-local source finding into one of two explicit outcomes:
 - Do not add a new source playbook until the nearest existing one has been considered first.
 - Keep matching logic in source triggers, mitigations, and compound signals, not in prose.
 - Do not skip the confusable-neighbor check.
-- Do not stop after a passing compile; verify the inspect and guard workflow too.
+- Do not stop after a passing compile; verify inspect in both text and JSON modes too.
 
 ## Deliverable
 

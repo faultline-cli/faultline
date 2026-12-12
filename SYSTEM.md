@@ -47,7 +47,8 @@ Given a build log from a local run or CI job, Faultline should identify the most
 
 - `cmd/main.go` owns CLI startup only.
 - `internal/cli` owns Cobra command definitions, flag parsing, command visibility, and release-surface wiring. It should delegate product behavior instead of computing reports inline.
-- `internal/app` owns CLI-facing application orchestration across engine, store, renderer, fixtures, workflow, and output packages.
+- `internal/app` owns Core CLI-facing orchestration across engine, store, renderer, fixtures, workflow, and output packages. It must not depend on Team application flows or API transport.
+- `internal/app/team` owns explicitly requested, authenticated Team sync; `internal/teams` owns Team API transport and credentials.
 - `internal/engine` owns log ingestion, source tree scanning, normalization, and analysis orchestration.
 - `internal/engine/hypothesis` owns deterministic differential diagnosis across competing playbooks.
 - `internal/detectors` owns detector module interfaces and target contracts.
@@ -62,6 +63,8 @@ Given a build log from a local run or CI job, Faultline should identify the most
 - `internal/repo/topology` owns CODEOWNERS parsing, repository ownership graph construction, and topology signal derivation.
 - `internal/fixtures` owns deterministic fixture corpora, source adapters, curation workflow, and regression gates.
 - `internal/coverage` owns playbook coverage reporting from catalog metadata and fixture expectations. Coverage must measure positive fixtures, near-miss or disallowed-playbook assertions, and fixture strictness rather than only counting files.
+- `internal/catalogue` exports the same resolved playbooks used by analysis and validates generator-owned outputs before replacement.
+- `tools/check-coverage` connects accepted fixture evidence to release verification; `tools/release-archive` owns portable deterministic archives and checksum manifests.
 - `playbooks/` owns bundled and external-pack boundaries and should contain only deterministic rule data or pack metadata.
 
 ## Core Entities
@@ -163,7 +166,9 @@ type Ranking struct {
 - Playbook loading order must be stable.
 - Deterministic detectors stay authoritative for matching.
 - Optional Bayesian-inspired reranking may assist ranking and delta diagnosis, but it must stay explainable, additive, and reproducible.
-- Local repo-aware enrichment is part of the default analysis loop; explicit flags may still disable it for narrow cases.
+- Local repo-aware enrichment is part of the default analysis loop; explicit flags may still disable it for narrow cases. Analyze, fix, workflow, and batch share diagnosis defaults.
+- Default local persistence is checkout-scoped (directory-scoped outside Git); legacy user-global history is never merged implicitly. Recurrence output remains opt-in.
+- Output selection must keep the selected result, artifact, fingerprint, and output hash coherent.
 - Provider-backed CI delta belongs outside the shipped local diagnosis path.
 - Evidence must come directly from matched log lines.
 - JSON output must remain stable and automation-friendly.

@@ -17,7 +17,7 @@ func newCatalogueCommand() *cobra.Command {
 		Short:  "Generate and validate the public failure catalogue export",
 		Hidden: true,
 	}
-	cmd.AddCommand(newCatalogueExportCommand())
+	cmd.AddCommand(newCatalogueExportCommand(), newCatalogueValidateCommand())
 	for _, child := range cmd.Commands() {
 		child.Hidden = true
 	}
@@ -84,6 +84,21 @@ func newCatalogueExportCommand() *cobra.Command {
 	cmd.Flags().StringVar(&commit, "commit", "", "source commit SHA stamped into the manifest (default: git rev-parse HEAD)")
 	cmd.Flags().StringVar(&version, "version", "", "generator version stamped into the manifest")
 	return cmd
+}
+
+func newCatalogueValidateCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "validate <directory>",
+		Short: "Validate catalogue entries, manifest, and exact generated file set",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := catalogue.ValidateDirectory(args[0]); err != nil {
+				return err
+			}
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), "catalogue validation passed")
+			return err
+		},
+	}
 }
 
 // resolveGitSHA returns the current HEAD commit SHA by running git.

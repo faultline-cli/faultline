@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"faultline/internal/store"
 )
 
 type analysisResultPayload struct {
@@ -114,30 +116,19 @@ func TestAnalyzeJSONRecurrenceVariantHarness(t *testing.T) {
 		hashOwners[hash] = group
 	}
 
-	var historyOut bytes.Buffer
-	if err := svc.History(context.Background(), groupHashes["env-var-api-base-url"], storePath, 10, true, &historyOut); err != nil {
-		t.Fatalf("History: %v", err)
+	st, _, err := store.OpenBestEffort(store.Config{Path: storePath, Strict: true})
+	if err != nil {
+		t.Fatal(err)
 	}
-	var historyPayload struct {
-		Signature struct {
-			SignatureHash   string `json:"signature_hash"`
-			OccurrenceCount int    `json:"occurrence_count"`
-		} `json:"signature"`
-		Findings []struct {
-			FailureID string `json:"failure_id"`
-		} `json:"findings"`
+	defer st.Close()
+	hash := groupHashes["env-var-api-base-url"]
+	history, err := st.LookupSignatureHistory(context.Background(), hash)
+	if err != nil || history.SignatureHash != hash || history.OccurrenceCount != 2 {
+		t.Fatalf("unexpected stored recurrence: %#v, %v", history, err)
 	}
-	if err := json.Unmarshal(historyOut.Bytes(), &historyPayload); err != nil {
-		t.Fatalf("unmarshal history detail JSON: %v", err)
-	}
-	if historyPayload.Signature.SignatureHash != groupHashes["env-var-api-base-url"] {
-		t.Fatalf("expected history detail for %s, got %s", groupHashes["env-var-api-base-url"], historyPayload.Signature.SignatureHash)
-	}
-	if historyPayload.Signature.OccurrenceCount != 2 {
-		t.Fatalf("expected env var api-base-url occurrence_count=2, got %d", historyPayload.Signature.OccurrenceCount)
-	}
-	if len(historyPayload.Findings) != 2 {
-		t.Fatalf("expected two recent findings for env-var api-base-url, got %#v", historyPayload.Findings)
+	findings, err := st.GetRecentFindingsBySignature(context.Background(), hash, 10)
+	if err != nil || len(findings) != 2 {
+		t.Fatalf("expected two recent findings: %#v, %v", findings, err)
 	}
 }
 

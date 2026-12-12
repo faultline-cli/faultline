@@ -108,9 +108,7 @@ func BuildWithOptions(a *model.Analysis, mode Mode, opts BuildOptions) Plan {
 	}
 	if a.Delta != nil {
 		for _, cause := range a.Delta.Causes {
-			for _, reason := range cause.Reasons {
-				plan.DeltaHints = append(plan.DeltaHints, reason)
-			}
+			plan.DeltaHints = append(plan.DeltaHints, cause.Reasons...)
 			if len(plan.DeltaHints) >= 3 {
 				break
 			}
@@ -176,9 +174,7 @@ func baseSteps(a *model.Analysis, top model.Result, plan Plan) []string {
 		steps = append(steps, fmt.Sprintf("Local repro: `%s`.", cmd))
 	}
 
-	for _, step := range markdownListItems(top.Playbook.Fix) {
-		steps = append(steps, step)
-	}
+	steps = append(steps, markdownListItems(top.Playbook.Fix)...)
 
 	for _, cmd := range plan.Verify {
 		steps = append(steps, fmt.Sprintf("Verify with `%s` after the fix.", cmd))

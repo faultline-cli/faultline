@@ -18,9 +18,8 @@ by the wrapper from JSON or markdown artifacts rather than by the core CLI.
 
 `workflow.v1` is the deterministic handoff contract for downstream scripts and agents. Additive fields are allowed; silent removals or renames are not.
 
-Current additive workflow JSON may also carry `ranking_hints`, `delta_hints`,
-`metrics_hints`, and `policy_hints` when the underlying analysis has enough
-explicit context. Those fields should remain optional and omitted when absent.
+Current workflow JSON may carry optional `ranking_hints` and `delta_hints`.
+Metrics and policy hints are roadmap proposals, not shipped fields.
 
 ## Design Rules
 
@@ -61,12 +60,10 @@ docker run --rm -v "$PWD":/workspace faultline workflow /workspace/build.log --j
 ```yaml
 - name: Analyze failing job with Faultline
   if: failure()
-	env:
-	  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-	run: |
-	  faultline analyze build.log --format markdown > faultline-summary.md
-	  faultline analyze build.log --json > faultline-analysis.json
-	  faultline workflow build.log --json --mode agent > faultline-workflow.json
+  run: |
+    faultline analyze build.log --format markdown > faultline-summary.md
+    faultline analyze build.log --json > faultline-analysis.json
+    faultline workflow build.log --json --mode agent > faultline-workflow.json
 ```
 
 ## Compatibility Notes

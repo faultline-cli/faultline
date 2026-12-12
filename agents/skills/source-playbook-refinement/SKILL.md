@@ -1,6 +1,6 @@
 ---
 name: source-playbook-refinement
-description: Use this skill when refining or authoring bundled source playbooks from repository-local findings surfaced by inspect or guard. Trigger it for requests about source-detector tuning, adding new bundled source rules, improving workflow guidance on source playbooks, or maintaining paired source fixtures under internal/engine/testdata/source. Use it instead of the ingestion-pipeline skill when the evidence comes from repository inspection rather than public log intake.
+description: Use this skill when refining or authoring bundled source playbooks from repository-local findings surfaced by inspect. Trigger it for requests about source-detector tuning, adding new bundled source rules, improving workflow guidance on source playbooks, or maintaining paired source fixtures under internal/engine/testdata/source. Use it instead of the ingestion-pipeline skill when the evidence comes from repository inspection rather than public log intake.
 ---
 
 # Source Playbook Refinement
@@ -10,7 +10,7 @@ This skill is for the deterministic loop that keeps repository-local source find
 Use it when the task involves:
 
 - `faultline inspect .`
-- `faultline guard .`
+- `faultline inspect . --json`
 - refining an existing bundled `source` playbook
 - authoring a new bundled `source` playbook from a repository-local finding
 - maintaining paired positive and nearby negative fixtures under `internal/engine/testdata/source/`
@@ -32,7 +32,7 @@ Do not use it for:
 
 ## Workflow
 
-1. Run `faultline inspect .` and `faultline guard .` against the repository or fixture tree that exposed the risk.
+1. Run `faultline inspect .` and `faultline inspect . --json` against the repository or fixture tree that exposed the risk.
 2. Compare the top result with `faultline explain <id>` for the nearest bundled source playbook.
 3. Prefer the smallest credible change:
    - tighten source triggers
@@ -56,7 +56,7 @@ Do not use it for:
 - Do not broaden a source playbook when a narrower neighbor can be refined instead.
 - Do not move repository-inspection findings into the real fixture corpus.
 - Keep the source workflow deterministic and fixture-backed.
-- Do not skip the inspect/guard check before editing playbooks.
+- Do not skip text/JSON inspect checks before editing playbooks.
 
 ## Deliverable
 

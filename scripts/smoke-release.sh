@@ -23,6 +23,12 @@ if [ ! -f "$archive_path" ]; then
 	exit 1
 fi
 
+if command -v sha256sum >/dev/null 2>&1; then
+	(cd "$ROOT_DIR/$OUTPUT_DIR" && sha256sum -c SHA256SUMS)
+else
+	(cd "$ROOT_DIR/$OUTPUT_DIR" && shasum -a 256 -c SHA256SUMS)
+fi
+
 tar -C "$TMP_DIR" -xzf "$archive_path"
 stage_dir="$TMP_DIR/faultline_${VERSION}_${goos}_${goarch}"
 binary_path="$stage_dir/faultline"

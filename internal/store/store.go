@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"faultline/internal/model"
+	"faultline/internal/repo"
 )
 
 type Mode string
@@ -24,9 +26,11 @@ const (
 )
 
 type Config struct {
-	Mode   Mode
-	Path   string
-	Strict bool
+	Mode Mode
+	Path string
+	// ScopeDir selects the repository checkout (or directory outside Git) for auto stores.
+	ScopeDir string
+	Strict   bool
 }
 
 type Info struct {
@@ -115,12 +119,33 @@ type PlaybookStats struct {
 	LastSeenAt          string  `json:"last_seen_at,omitempty"`
 }
 
+// DefaultPath returns the store for the current repository checkout or directory.
+// Legacy user-global history is never implicitly merged into scoped history.
 func DefaultPath() (string, error) {
+	return DefaultPathForDirectory("")
+}
+
+func DefaultPathForDirectory(dir string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve home directory: %w", err)
 	}
-	return filepath.Join(home, defaultStoreSubdir, defaultStoreFile), nil
+	if strings.TrimSpace(dir) == "" {
+		dir = "."
+	}
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve store scope: %w", err)
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve store scope: %w", err)
+	}
+	if scanner, err := repo.NewScanner(root); err == nil {
+		root = scanner.Root
+	}
+	scope := fmt.Sprintf("%x", sha256.Sum256([]byte(root)))
+	return filepath.Join(home, defaultStoreSubdir, "repos", scope, defaultStoreFile), nil
 }
 
 func ResolveConfig(raw string) (Config, error) {
@@ -145,7 +170,7 @@ func OpenBestEffort(cfg Config) (Store, Info, error) {
 	path := strings.TrimSpace(cfg.Path)
 	if path == "" {
 		var err error
-		path, err = DefaultPath()
+		path, err = DefaultPathForDirectory(cfg.ScopeDir)
 		if err != nil {
 			if cfg.Strict {
 				return nil, Info{}, err

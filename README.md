@@ -201,7 +201,13 @@ faultline analyze build.log --history   # add local recurrence context to curren
 - `report` shows which known failures keep recurring, making it easy to find classes worth standardizing.
 - `--history` adds explicit recurrence context to the current analysis output.
 
-This local memory is single-repo. Cross-repo aggregation, ownership-aware recurrence, and team coordination belong to the Team layer documented in [docs/release-boundary.md](docs/release-boundary.md).
+Default history is scoped to the current repository checkout (or working directory
+outside Git), not shared across repositories. Matched evidence and artifact
+snapshots are retained locally until removed and are not secret-redacted. Use
+`FAULTLINE_STORE=off` to disable persistence; leaving `--history` off only hides
+recurrence in output. See [history, privacy, and legacy-store details](docs/store.md).
+Cross-repo aggregation and team coordination belong to the Team layer documented
+in [docs/release-boundary.md](docs/release-boundary.md).
 
 ## Team operating loop
 
@@ -239,12 +245,18 @@ Details: [docs/fixture-corpus.md](docs/fixture-corpus.md).
 curl -fsSL https://raw.githubusercontent.com/faultline-cli/faultline/main/install.sh | sh
 ```
 
-**Pre-built binary:**
+The installer verifies release checksums before staging an upgrade. See
+[distribution details](docs/distribution.md) for platform verification and rollback.
+
+**Pre-built binary** (Linux example; requires a release with `SHA256SUMS`):
 
 ```bash
 VERSION=v0.5.0
-curl -fL "https://github.com/faultline-cli/faultline/releases/download/${VERSION}/faultline_${VERSION}_linux_amd64.tar.gz" -o faultline.tar.gz
-tar -xzf faultline.tar.gz
+archive="faultline_${VERSION}_linux_amd64.tar.gz"
+curl -fL "https://github.com/faultline-cli/faultline/releases/download/${VERSION}/${archive}" -o "$archive"
+curl -fL "https://github.com/faultline-cli/faultline/releases/download/${VERSION}/SHA256SUMS" -o SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+tar -xzf "$archive"
 cd "faultline_${VERSION}_linux_amd64"
 ./faultline analyze build.log
 ```
@@ -256,7 +268,7 @@ docker build -t faultline .
 docker run --rm -v "$(pwd)":/workspace faultline analyze /workspace/build.log
 ```
 
-**From source** (requires Go 1.25+):
+**From source** (requires Go 1.27.5+; see `go.mod`):
 
 ```bash
 git clone https://github.com/faultline-cli/faultline
@@ -295,7 +307,10 @@ Use [docs/playbooks.md](docs/playbooks.md) for playbook authoring and [docs/fixt
 ## FAQ
 
 **Does Faultline send my logs anywhere?**
-No. Analysis runs entirely on your machine or inside your CI runner. No log data, telemetry, or output is transmitted to any external service. The only network activity is the optional `--git` flag, which reads your local `.git` directory - not the internet.
+Default analysis runs entirely on your machine or CI runner, without network
+calls or telemetry. Git enrichment reads local history; it does not contact the
+internet. Only explicitly requested Team operations send artifacts or credentials
+to a backend. Local evidence retention is described in [docs/store.md](docs/store.md).
 
 **What CI providers does it support?**
 Any provider that produces a text log file: GitHub Actions, GitLab CI, CircleCI, Jenkins, Buildkite, Drone, Bitbucket Pipelines, and self-hosted runners. Faultline reads the log file; it has no provider-specific API dependency.
@@ -310,7 +325,7 @@ Faultline applies scored evidence rules against the full log, not a single line 
 Faultline stays quiet rather than guessing. If you see a recurring unmatched failure, open a [missed failure issue](https://github.com/faultline-cli/faultline/issues/new?template=missed_failure.md) with a sanitized log excerpt. The playbook authoring guide is in [docs/playbooks.md](docs/playbooks.md).
 
 **Can I add custom failure patterns for my team?**
-Yes. Pass one or more local pack directories with `--playbook-pack` when you need deterministic local catalog composition. Persistent installed-pack management is intentionally outside the default product surface.
+Yes. Pass one or more local pack directories with `--playbook-pack` when you need deterministic local catalog composition. Persistent installed-pack management is not shipped; pack composition is explicit per run.
 
 **How do I integrate it in a GitHub Actions workflow?**
 Use the [`faultline-cli/action`](https://github.com/faultline-cli/action) wrapper on a failure-only step, or install the binary directly. Full contract in [docs/github-action-contract.md](docs/github-action-contract.md).

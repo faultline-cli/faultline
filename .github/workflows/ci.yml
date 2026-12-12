@@ -14,15 +14,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
+      - name: Vet Go packages
+        run: go vet ./...
+
+      - name: Staticcheck Go packages
+        run: GOTOOLCHAIN="$(go env GOVERSION)" go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+
+      - name: Check reachable Go vulnerabilities
+        run: make vuln-check
+
+      - name: Lint GitHub workflows
+        run: GOTOOLCHAIN="$(go env GOVERSION)" go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
       - name: Run tests with coverage
-        run: go test ./... -coverprofile=coverage.out -covermode=atomic
+        run: go test -race ./... -coverprofile=coverage.out -covermode=atomic
 
       - name: Report coverage summary
         run: go tool cover -func=coverage.out | tail -1
@@ -33,6 +45,9 @@ jobs:
       - name: Check real fixture corpus baseline
         run: make fixture-check
 
+      - name: Check accepted fixture coverage
+        run: make coverage-check
+
       - name: Check Bayes ranking gate
         run: make bayes-check
 
@@ -41,3 +56,9 @@ jobs:
 
       - name: Smoke test shipped CLI surface
         run: make cli-smoke
+
+      - name: Validate generated catalogue
+        run: make catalogue-validate
+
+      - name: Check release archive reproducibility
+        run: make release-repro

@@ -49,6 +49,7 @@ func newInspectCommand() *cobra.Command {
 				PlaybookDir:      playbookDir,
 				PlaybookPackDirs: playbookPacks,
 				Store:            resolvedStore,
+				History:          resolveStoreHistoryOutput(history, noHistory, noStore, storePath),
 				BayesEnabled:     bayes,
 			}, cmd.OutOrStdout())
 		},

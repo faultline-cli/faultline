@@ -298,16 +298,6 @@ func TestRepoStateFromSnapshotWithNil(t *testing.T) {
 	}
 }
 
-func TestMergeRepoStatesWithNil(t *testing.T) {
-	state1 := &scoring.RepoState{Root: "/repo1", ChangedFiles: []string{"file1.go"}}
-	state2 := &scoring.RepoState{Root: "/repo2", ChangedFiles: []string{"file2.go"}}
-
-	merged := mergeRepoStates(state1, state2, nil)
-	if len(merged.ChangedFiles) != 2 {
-		t.Errorf("expected 2 changed files, got %d", len(merged.ChangedFiles))
-	}
-}
-
 func TestChangedFilesFromChangeSetWithEmpty(t *testing.T) {
 	files := changedFilesFromChangeSet(detectors.ChangeSet{})
 	if files != nil {

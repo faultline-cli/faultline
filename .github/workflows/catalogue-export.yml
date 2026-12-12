@@ -7,13 +7,23 @@ on:
     paths:
       - "playbooks/**"
       - "internal/catalogue/**"
+      - "internal/model/**"
+      - "internal/playbooks/**"
       - "internal/cli/cmd_catalogue.go"
+      - "go.mod"
+      - "go.sum"
+      - "Makefile"
       - ".github/workflows/catalogue-export.yml"
   pull_request:
     paths:
       - "playbooks/**"
       - "internal/catalogue/**"
+      - "internal/model/**"
+      - "internal/playbooks/**"
       - "internal/cli/cmd_catalogue.go"
+      - "go.mod"
+      - "go.sum"
+      - "Makefile"
       - ".github/workflows/catalogue-export.yml"
   workflow_dispatch:
 
@@ -26,10 +36,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -49,23 +59,13 @@ jobs:
             --version "$(git describe --tags --always 2>/dev/null || echo dev)"
 
       - name: Validate generated catalogue
-        run: |
-          set -e
-          test -f catalogue/catalogue.json           || (echo "catalogue.json missing" >&2 && exit 1)
-          test -f catalogue/catalogue.manifest.json  || (echo "catalogue.manifest.json missing" >&2 && exit 1)
-          count=$(find catalogue/failures -maxdepth 1 -name '*.md' | wc -l | tr -d ' ')
-          if [ "$count" -eq 0 ]; then
-            echo "No failure Markdown files generated under catalogue/failures/" >&2
-            exit 1
-          fi
-          echo "Generated $count failure Markdown files"
-          cat catalogue/catalogue.manifest.json
+        run: ./bin/faultline catalogue validate catalogue
 
       - name: Archive catalogue
         run: tar -czf catalogue.tar.gz catalogue/
 
       - name: Upload catalogue artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failure-catalogue-${{ github.sha }}
           path: catalogue.tar.gz
@@ -74,20 +74,18 @@ jobs:
   sync-to-teams:
     name: Sync catalogue to Teams repo (PR)
     needs: export
-    # Only run on pushes to main, not on PRs, and only when the secret is present.
-    if: >
-      github.event_name != 'pull_request' &&
-      github.ref == 'refs/heads/main' &&
-      github.event_name != 'workflow_dispatch' ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    # Only run on main pushes or manual runs; the first step checks for the secret.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     # This job requires the FAULTLINE_BOT_TOKEN secret to be configured.
     # If the secret is absent the job is skipped rather than failing.
     steps:
       - name: Check for bot token
         id: token-check
+        env:
+          FAULTLINE_BOT_TOKEN: ${{ secrets.FAULTLINE_BOT_TOKEN }}
         run: |
-          if [ -z "${{ secrets.FAULTLINE_BOT_TOKEN }}" ]; then
+          if [ -z "$FAULTLINE_BOT_TOKEN" ]; then
             echo "FAULTLINE_BOT_TOKEN is not set — skipping Teams sync"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
@@ -96,13 +94,13 @@ jobs:
 
       - name: Check out CLI repository
         if: steps.token-check.outputs.skip == 'false'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: cli
 
       - name: Set up Go
         if: steps.token-check.outputs.skip == 'false'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: cli/go.mod
 
@@ -122,7 +120,7 @@ jobs:
 
       - name: Check out Teams repository
         if: steps.token-check.outputs.skip == 'false'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: faultline-cli/teams
           token: ${{ secrets.FAULTLINE_BOT_TOKEN }}
@@ -146,7 +144,7 @@ jobs:
 
       - name: Open pull request in Teams repo
         if: steps.token-check.outputs.skip == 'false'
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           token: ${{ secrets.FAULTLINE_BOT_TOKEN }}
           path: teams

@@ -194,18 +194,6 @@ func analyzeSourceFixture(t *testing.T, e *Engine, dir string) *model.Analysis {
 	return analysis
 }
 
-func requireSourcePlaybookResult(t *testing.T, results []model.Result, id string) model.Result {
-	t.Helper()
-
-	for _, result := range results {
-		if result.Playbook.ID == id {
-			return result
-		}
-	}
-	t.Fatalf("expected source result %s in %v", id, resultIDs(results))
-	return model.Result{}
-}
-
 func assertSourceFixtureNoMatch(t *testing.T, e *Engine, dir string) {
 	t.Helper()
 

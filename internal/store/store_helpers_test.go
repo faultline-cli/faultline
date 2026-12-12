@@ -227,7 +227,7 @@ func TestSQLiteListFailureReportsWithZeroLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListFailureReports with limit=0: %v", err)
 	}
-	if reports != nil && len(reports) != 0 {
+	if len(reports) != 0 {
 		t.Errorf("expected empty reports for empty db, got %d", len(reports))
 	}
 }

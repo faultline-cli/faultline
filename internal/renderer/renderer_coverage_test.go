@@ -376,53 +376,6 @@ func TestHistoryWindowEndBeforeStart(t *testing.T) {
 	}
 }
 
-// ── renderRanking ─────────────────────────────────────────────────────────────
-
-func TestRenderRankingNil(t *testing.T) {
-	r := New(Options{Plain: true, Width: 88})
-	got := r.renderRanking(nil)
-	if got != "" {
-		t.Fatalf("expected empty for nil ranking, got %q", got)
-	}
-}
-
-func TestRenderRankingBasic(t *testing.T) {
-	ranking := &model.Ranking{
-		Mode:          "bayesian",
-		Version:       "rank.v1",
-		BaselineScore: 1.5,
-		Prior:         0.8,
-		FinalScore:    2.0,
-	}
-	r := New(Options{Plain: true, Width: 88})
-	got := r.renderRanking(ranking)
-	for _, want := range []string{"mode: bayesian", "version: rank.v1", "baseline: 1.50", "prior: 0.80", "final: 2.00"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("expected %q in ranking output, got:\n%s", want, got)
-		}
-	}
-}
-
-func TestRenderRankingWithContributions(t *testing.T) {
-	ranking := &model.Ranking{
-		Mode:              "bayesian",
-		Version:           "rank.v1",
-		BaselineScore:     1.0,
-		Prior:             0.5,
-		FinalScore:        1.5,
-		StrongestPositive: []string{"detector_score"},
-		StrongestNegative: []string{"low_recurrence"},
-	}
-	r := New(Options{Plain: true, Width: 88})
-	got := r.renderRanking(ranking)
-	if !strings.Contains(got, "positive: detector_score") {
-		t.Errorf("expected positive contribution, got:\n%s", got)
-	}
-	if !strings.Contains(got, "negative: low_recurrence") {
-		t.Errorf("expected negative contribution, got:\n%s", got)
-	}
-}
-
 // ── renderDelta ───────────────────────────────────────────────────────────────
 
 func TestRenderDeltaNilReturnsEmpty(t *testing.T) {

@@ -17,6 +17,9 @@ func newFixCommand() *cobra.Command {
 		noStore       bool
 		storePath     string
 		bayes         bool
+		gitContext    bool
+		gitSince      string
+		repoPath      string
 		commandsOnly  bool
 		withPrecons   bool
 		withRisks     bool
@@ -44,11 +47,14 @@ func newFixCommand() *cobra.Command {
 					Format: resolvedFormat,
 				},
 				ProviderOptions: app.ProviderOptions{
-					GitContextEnabled: true,
+					GitContextEnabled: gitContext,
+					GitSince:          gitSince,
+					RepoPath:          repoPath,
 				},
 				PlaybookDir:          playbookDir,
 				PlaybookPackDirs:     playbookPacks,
 				Store:                resolvedStore,
+				History:              resolveStoreHistoryOutput(history, noHistory, noStore, storePath),
 				BayesEnabled:         bayes,
 				FixCommandsOnly:      commandsOnly,
 				FixWithPreconditions: withPrecons,
@@ -60,11 +66,11 @@ func newFixCommand() *cobra.Command {
 	cmd.Flags().StringVar(&format, "format", string(output.FormatTerminal), "output format: terminal|markdown|json")
 	cmd.Flags().StringVar(&playbookDir, "playbooks", "", "override playbook directory")
 	cmd.Flags().StringSliceVar(&playbookPacks, "playbook-pack", nil, "load one or more extra playbook pack directories")
-	cmd.Flags().BoolVar(&history, "history", false, "read and write local history for this run")
+	cmd.Flags().BoolVar(&history, "history", false, "read local history for this run")
 	cmd.Flags().BoolVar(&noHistory, "no-history", false, "skip reading and writing local history")
 	cmd.Flags().BoolVar(&noStore, "no-store", false, "disable the local forensic store")
 	cmd.Flags().StringVar(&storePath, "store", "", "configure the local forensic store: auto|off|/path/to/store.db")
-	cmd.Flags().BoolVar(&bayes, "bayes", false, "rerank deterministic matches with the Bayesian-inspired scoring layer")
+	addDiagnosisFlags(cmd, &gitContext, &gitSince, &repoPath, &bayes)
 	cmd.Flags().BoolVar(&commandsOnly, "commands-only", false, "show only runnable code blocks from fix steps")
 	cmd.Flags().BoolVar(&withPrecons, "with-preconditions", false, "include preconditions section when present in fix steps")
 	cmd.Flags().BoolVar(&withRisks, "with-risks", false, "include risks section when present in fix steps")

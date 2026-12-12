@@ -7,7 +7,7 @@ LOG ?=
 VERSION ?= dev
 RELEASE_OUTPUT ?= dist/releases/$(VERSION)
 WITH_DOCKER ?= 0
-.PHONY: help build run test fixture-check bayes-check bench review review-verbose review-update cli-smoke demo-assets smoke-release docker-build docker-analyze docker-smoke release-snapshot release-check release-verify clean-dist docs-generate docs-check stats-check catalogue-export catalogue-validate dev-start dev-stop dev-login dev-auth-status dev-sync
+.PHONY: help build run test vuln-check coverage-check release-repro fixture-check bayes-check bench review review-verbose review-update cli-smoke demo-assets smoke-release docker-build docker-analyze docker-smoke release-snapshot release-check release-verify clean-dist docs-generate docs-check stats-check catalogue-export catalogue-validate dev-start dev-stop dev-login dev-auth-status dev-sync
 
 # Local Teams dev — points at the adjacent faultline-teams repo.
 # Override DEV_API_URL to target a different host (e.g. a remote staging API).
@@ -22,6 +22,7 @@ help:
 		"  build           Build the faultline CLI into $(BINARY)" \
 		"  run             Run the CLI locally: make run LOG=build.log" \
 		"  test            Run all Go tests" \
+		"  vuln-check      Check reachable Go vulnerabilities (requires network access)" \
 		"  demo-assets     Rebuild README GIFs and screenshots from VHS tapes" \
 		"  fixture-check   Run the accepted real-fixture regression gate" \
 		"  bayes-check     Compare baseline vs Bayes ranking across the real fixture corpus (pre-promotion gate)" \
@@ -42,6 +43,8 @@ help:
 		"  stats-check     Verify hardcoded playbook counts in README and llms.txt match the actual bundled set" \
 		"  catalogue-export   Export the public failure catalogue to catalogue/" \
 		"  catalogue-validate  Generate and validate the catalogue output" \
+		"  coverage-check  Check accepted positive fixture evidence for every log playbook" \
+		"  release-repro   Build native archives twice and compare SHA-256 manifests" \
 		"" \
 		"Local Teams dev (DEV_API_URL defaults to http://localhost:8787; override as needed):" \
 		"  dev-start       Start the faultline-teams API in the background (no-op if already running)" \
@@ -63,6 +66,17 @@ run:
 
 test:
 	$(GO) test ./...
+
+# A versioned go run uses the scanner's module, not this repository's go.mod.
+# Build it with our selected toolchain so it can analyze the same Go syntax.
+vuln-check:
+	GOTOOLCHAIN="$$($(GO) env GOVERSION)" $(GO) run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+coverage-check:
+	$(GO) run ./tools/check-coverage --check
+
+release-repro:
+	VERSION=$(VERSION)-repro sh ./tools/release-repro.sh
 
 fixture-check:
 	$(GO) run ./cmd fixtures stats --class real --check-baseline
@@ -86,12 +100,7 @@ catalogue-export: build
 	$(BINARY) catalogue export --src playbooks/bundled --out catalogue --repo faultline
 
 catalogue-validate: catalogue-export
-	@echo "catalogue-validate: checking generated output..."
-	@test -f catalogue/catalogue.json           || (echo "catalogue.json missing" >&2 && exit 1)
-	@test -f catalogue/catalogue.manifest.json  || (echo "catalogue.manifest.json missing" >&2 && exit 1)
-	@find catalogue/failures -maxdepth 1 -name '*.md' | grep -q . \
-	  || (echo "no failure Markdown files under catalogue/failures/" >&2 && exit 1)
-	@echo "catalogue-validate: OK"
+	$(BINARY) catalogue validate catalogue
 
 stats-check:
 	@actual=$$(find playbooks/bundled -name '*.yaml' | wc -l | tr -d ' '); \
@@ -124,13 +133,13 @@ review-verbose:
 review-update:
 	$(GO) run ./cmd fixtures patterns --update-baseline
 
-smoke-release:
+smoke-release: release-snapshot
 	VERSION=$(VERSION) OUTPUT_DIR=$(RELEASE_OUTPUT) sh ./scripts/smoke-release.sh
 
 release-snapshot:
 	VERSION=$(VERSION) OUTPUT_DIR=$(RELEASE_OUTPUT) ./scripts/release-build.sh
 
-release-check: test fixture-check bayes-check review docs-check cli-smoke release-snapshot smoke-release
+release-check: test fixture-check coverage-check bayes-check review docs-check cli-smoke catalogue-validate smoke-release release-repro
 	@if [ "$(WITH_DOCKER)" = "1" ]; then \
 		$(MAKE) docker-smoke IMAGE=$(IMAGE); \
 	else \

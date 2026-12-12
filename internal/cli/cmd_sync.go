@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"faultline/internal/app"
+	"faultline/internal/app/team"
 )
 
 func newSyncCommand() *cobra.Command {
@@ -46,7 +46,7 @@ func newSyncCommand() *cobra.Command {
 			}
 			defer r.Close()
 
-			return app.NewService().Sync(cmd.Context(), r, app.SyncOptions{
+			return team.Sync(cmd.Context(), r, team.SyncOptions{
 				ProjectID: projectID,
 				Source:    source,
 				Branch:    branch,

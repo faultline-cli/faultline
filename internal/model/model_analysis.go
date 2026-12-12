@@ -329,11 +329,12 @@ type BatchPattern struct {
 
 // BatchEntry is the per-file analysis result inside a BatchResult.
 type BatchEntry struct {
-	Source     string  `json:"source"`
-	Matched    bool    `json:"matched"`
-	FailureID  string  `json:"failure_id,omitempty"`
-	Confidence float64 `json:"confidence,omitempty"`
-	Title      string  `json:"title,omitempty"`
-	Category   string  `json:"category,omitempty"`
-	Severity   string  `json:"severity,omitempty"`
+	Source     string                  `json:"source"`
+	Matched    bool                    `json:"matched"`
+	FailureID  string                  `json:"failure_id,omitempty"`
+	Confidence float64                 `json:"confidence,omitempty"`
+	Title      string                  `json:"title,omitempty"`
+	Category   string                  `json:"category,omitempty"`
+	Severity   string                  `json:"severity,omitempty"`
+	History    *ArtifactHistoryContext `json:"history,omitempty"`
 }

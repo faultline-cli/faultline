@@ -30,22 +30,6 @@ func minimalAnalysis() *model.Analysis {
 	}
 }
 
-// ── writeAnalysis – CIAnnotations ────────────────────────────────────────────
-
-func TestWriteAnalysisCIAnnotations(t *testing.T) {
-	a := minimalAnalysis()
-	opts := AnalyzeOptions{OutputOptions: OutputOptions{Top: 1, CIAnnotations: true}}
-	var buf bytes.Buffer
-
-	if err := writeAnalysis(a, opts, &buf); err != nil {
-		t.Fatalf("writeAnalysis CIAnnotations: %v", err)
-	}
-	got := buf.String()
-	if !strings.Contains(got, "::") {
-		t.Errorf("expected GitHub Actions annotation syntax in output, got %q", got)
-	}
-}
-
 // ── writeAnalysis – ViewSummary ───────────────────────────────────────────────
 
 func TestWriteAnalysisViewSummary(t *testing.T) {

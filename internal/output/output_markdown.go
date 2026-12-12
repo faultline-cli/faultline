@@ -355,9 +355,7 @@ func confidenceBreakdownLines(results []model.Result, result model.Result) []str
 	if result.Ranking.Prior != 0 {
 		lines = append(lines, fmt.Sprintf("conservative prior: %+.2f", result.Ranking.Prior))
 	}
-	for _, item := range rankingContributionLines(result.Ranking, 3) {
-		lines = append(lines, item)
-	}
+	lines = append(lines, rankingContributionLines(result.Ranking, 3)...)
 	if len(results) > 1 {
 		gap := roundMarkdownScore(result.Score - results[1].Score)
 		if gap > 0 {

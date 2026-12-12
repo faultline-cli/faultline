@@ -6,6 +6,8 @@ import (
 	"io"
 	"time"
 
+	"faultline/internal/artifact"
+	"faultline/internal/engine"
 	"faultline/internal/model"
 	"faultline/internal/output"
 	"faultline/internal/renderer"
@@ -25,8 +27,6 @@ type OutputOptions struct {
 	View output.View
 	// JSON overrides Mode and emits machine-readable JSON.
 	JSON bool
-	// CIAnnotations emits GitHub Actions-style ::warning:: lines.
-	CIAnnotations bool
 	// ShowEvidence includes a raw evidence appendix when supported by the selected view.
 	ShowEvidence bool
 	// ShowScoring includes scoring detail when supported by the selected view.
@@ -86,11 +86,6 @@ func writeAnalysis(a *model.Analysis, opts AnalyzeOptions, w io.Writer) error {
 			return err
 		}
 		_, err = fmt.Fprint(w, data)
-		return err
-	}
-
-	if opts.CIAnnotations {
-		_, err := fmt.Fprint(w, output.FormatCIAnnotations(selected, selectedTop(opts)))
 		return err
 	}
 
@@ -155,6 +150,18 @@ func selectAnalysisResults(a *model.Analysis, opts AnalyzeOptions) (*model.Analy
 	clone.Results = []model.Result{a.Results[opts.Select-1]}
 	if opts.Select != 1 {
 		clone.Differential = nil
+		clone.Fingerprint = engine.Fingerprint(clone.Results[0])
+		// Correlation and delta were derived for the original winning diagnosis.
+		// Do not attach that diagnosis's context to an explicitly selected rival.
+		clone.RepoContext = nil
+		clone.Delta = nil
+		clone = *artifact.Sync(&clone)
+	}
+	clone.OutputHash = ""
+	if hash, err := output.HashAnalysisOutput(&clone); err == nil {
+		clone.OutputHash = hash
+	} else {
+		return nil, err
 	}
 	return &clone, nil
 }

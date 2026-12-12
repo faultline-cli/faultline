@@ -60,6 +60,14 @@ func joinLines(lines ...string) string {
 	return strings.Join(lines, "\n")
 }
 
+// All log-diagnosis commands share these defaults and overrides.
+func addDiagnosisFlags(cmd *cobra.Command, gitContext *bool, gitSince, repoPath *string, bayes *bool) {
+	cmd.Flags().BoolVar(gitContext, "git", true, "enrich results with recent local git context (pass --git=false to disable)")
+	cmd.Flags().StringVar(gitSince, "since", "30d", "git history window (for example 7d, 2w, 1 month ago)")
+	cmd.Flags().StringVar(repoPath, "repo", ".", "repository for git enrichment and local history")
+	cmd.Flags().BoolVar(bayes, "bayes", true, "rerank deterministic matches (pass --bayes=false to disable)")
+}
+
 func hideCommandTree(cmd *cobra.Command) {
 	for _, child := range cmd.Commands() {
 		child.Hidden = true

@@ -46,8 +46,8 @@ Risky refactor areas were:
   signature material
 - `internal/output/output_json.go`, where public automation-facing fields must
   remain stable
-- `internal/trace` and `internal/output/output_trace.go`, where internal
-  inspectability can improve without making default `analyze` noisy
+- the former trace stack, retired by [audit remediation](internal/audit-remediation.md);
+  signature variants and JSON round-trip tests retain the useful internal contracts
 
 ## Field Roles
 

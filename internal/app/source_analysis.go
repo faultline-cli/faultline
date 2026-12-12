@@ -13,8 +13,12 @@ import (
 
 // Inspect scans a repository tree with source-detector playbooks.
 func (Service) Inspect(ctx context.Context, root string, opts AnalyzeOptions, w io.Writer) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	opts.RepoPath = root
 	changeSet := detectors.ChangeSet{}
-	if scanner, err := repo.NewScanner(root); err == nil {
+	if scanner, err := repo.NewScannerContext(ctx, root); err == nil {
 		if loaded, loadErr := repo.LoadWorktreeChangeSet(scanner); loadErr != nil {
 			return loadErr
 		} else {
@@ -29,7 +33,7 @@ func (Service) Inspect(ctx context.Context, root string, opts AnalyzeOptions, w 
 			changeSet = repo.ChangeSetRelativeTo(loaded, prefix)
 		}
 	}
-	a, err := engine.New(sourceEngineOptions(opts)).AnalyzeRepository(root, changeSet)
+	a, err := engine.NewWithContext(ctx, sourceEngineOptions(opts)).AnalyzeRepository(root, changeSet)
 	if errors.Is(err, engine.ErrNoInput) {
 		return err
 	}

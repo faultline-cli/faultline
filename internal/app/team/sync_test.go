@@ -1,4 +1,4 @@
-package app
+package team
 
 import (
 	"bytes"
@@ -36,7 +36,7 @@ func TestSyncEnvCredentialsSyncsArtifact(t *testing.T) {
 	input := strings.NewReader(`{"matched":true,"artifact":{"fingerprint":"fp-1","confidence":0.75}}`)
 	var out bytes.Buffer
 
-	err := NewService().Sync(context.Background(), input, SyncOptions{
+	err := Sync(context.Background(), input, SyncOptions{
 		Source:    "local",
 		Branch:    "main",
 		CommitSHA: "abc123",

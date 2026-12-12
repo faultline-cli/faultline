@@ -95,7 +95,7 @@ func TestMergeFixturesSortsById(t *testing.T) {
 
 func TestMergeFixturesEmptyInput(t *testing.T) {
 	merged := mergeFixtures(nil)
-	if merged != nil && len(merged) != 0 {
+	if len(merged) != 0 {
 		t.Fatalf("expected empty result, got %#v", merged)
 	}
 }

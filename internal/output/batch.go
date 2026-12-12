@@ -57,6 +57,12 @@ func FormatBatchText(r *model.BatchResult) string {
 		}
 	}
 
+	if lines := batchHistoryLines(r.Entries); len(lines) > 0 {
+		fmt.Fprintln(&b, "\nLocal history (previous stored runs)")
+		for _, line := range lines {
+			fmt.Fprintln(&b, "  "+line)
+		}
+	}
 	fmt.Fprintln(&b)
 	fmt.Fprintf(&b, "%d/%d matched", r.Matched, r.Total)
 	if len(r.Patterns) > 1 {
@@ -128,5 +134,21 @@ func FormatBatchMarkdown(r *model.BatchResult) string {
 	if r.Matched == 0 {
 		fmt.Fprintf(&b, "\nNo playbook matched any of the %d input %s.\n", r.Total, fileWord)
 	}
+	if lines := batchHistoryLines(r.Entries); len(lines) > 0 {
+		fmt.Fprintln(&b, "\n## Local history (previous stored runs)")
+		for _, line := range lines {
+			fmt.Fprintln(&b, "- "+line)
+		}
+	}
 	return b.String()
+}
+
+func batchHistoryLines(entries []model.BatchEntry) []string {
+	var lines []string
+	for _, entry := range entries {
+		if entry.History != nil {
+			lines = append(lines, fmt.Sprintf("%s: %d stored occurrence(s)", entry.Source, entry.History.OccurrenceCount))
+		}
+	}
+	return lines
 }

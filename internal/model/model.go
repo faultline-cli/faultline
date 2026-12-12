@@ -6,5 +6,5 @@
 //   - model_playbook.go   — Playbook, MatchSpec, SourceSpec, and related scoring/workflow types
 //   - model_hypothesis.go — Hypothesis specs, signals, and assessments
 //   - model_repo.go       — RepoContext, TopologySignals, PackProvenance
-//   - model_analysis.go   — Line, Context, Evidence, Result, Analysis, Metrics, Policy
+//   - model_analysis.go   — Line, Context, Evidence, Result, Analysis, BatchResult
 package model

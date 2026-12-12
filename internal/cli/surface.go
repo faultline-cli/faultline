@@ -61,4 +61,5 @@ var CommandSurfaces = []CommandSurface{
 	{Path: "fixtures pack-check", Category: SurfaceMaintainer, Maturity: MaturityHidden, Hidden: true},
 	{Path: "catalogue", Category: SurfaceMaintainer, Maturity: MaturityHidden, Hidden: true},
 	{Path: "catalogue export", Category: SurfaceMaintainer, Maturity: MaturityHidden, Hidden: true},
+	{Path: "catalogue validate", Category: SurfaceMaintainer, Maturity: MaturityHidden, Hidden: true},
 }

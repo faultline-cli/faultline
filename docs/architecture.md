@@ -10,7 +10,8 @@ explicit deterministic layers:
   workflow, inspect, report, batch, and maintainer fixture workflows.
   Command methods should stay thin: shared log-analysis orchestration lives in
   `internal/app/analysis_pipeline.go`, while source-analysis companion flows
-  live in `internal/app/source_analysis.go`.
+  live in `internal/app/source_analysis.go`. Authenticated artifact sync lives in
+  `internal/app/team`, outside the Core application dependency graph.
 - `internal/artifact` owns construction of the first-class `FailureArtifact`
   used for storage, replay, and remediation handoff.
 - `internal/store` owns optional durable local forensic memory, deterministic
@@ -26,7 +27,8 @@ explicit deterministic layers:
 - `internal/coverage` owns coverage reports over the resolved playbook catalog.
   It derives fixture evidence from corpus expectations, including positive
   matches, near-miss or disallowed-playbook assertions, and strict top-1
-  requirements. The CLI should not infer coverage from fixture filenames alone.
+  requirements. `tools/check-coverage` connects this evidence to `make coverage-check`;
+  unreviewed staging fixtures do not satisfy the release gate.
 - `internal/detectors` owns the detector registry plus the distinct `log` and
   `source` detector implementations.
 - `internal/playbooks` owns catalog resolution, YAML loading, validation, and
@@ -40,8 +42,9 @@ explicit deterministic layers:
 - `internal/renderer` owns terminal-aware human rendering, including quick
   (default) and detailed modes, plain fallback, markdown rendering, and
   restrained ANSI styling.
-- `internal/trace` owns rule-by-rule trace payloads used by internal
-  diagnostics and tests.
+- `internal/catalogue` exports resolved playbooks and validates an exact generated
+  file set. Retired trace, installed-pack discovery, and history-detail command
+  implementations are removed rather than retained behind uncallable interfaces.
 
 ## Playbook boundary
 
@@ -146,12 +149,12 @@ The store is intentionally narrow:
 
 - local only
 - SQLite-backed by default
-- opt-in at runtime for analysis-style commands
+- automatic recording for analyze, explicit recurrence output, opt-in inspect storage
 - additive to the existing analysis path
 
 The ownership split is deliberate:
 
-- `internal/app` resolves store config, opens the store when explicitly enabled,
+- `internal/app` resolves scoped store config, opens the store when enabled,
   handles graceful degradation, enriches results with history, and records
   completed runs
 - `internal/store` hides SQL, migrations, and schema details behind a small
@@ -169,8 +172,11 @@ When enabled, the store records durable forensic memory such as:
 
 The store does not become a generic raw-log warehouse. When active, it stores
 hashes, normalized signature material, minimal evidence excerpts, and small
-structured summaries only. When history is not explicitly enabled, the no-op
-store keeps default output stable.
+structured summaries only. Default persistence is scoped to a canonical checkout
+(or working directory outside Git); the old user-global database is not migrated
+implicitly. Disabling persistence uses a no-op store; omitting recurrence output
+keeps normal analysis stable even while analyze records runs. See [store.md](store.md)
+for privacy, legacy-history handling, and retention.
 
 ## Scoring boundary
 
@@ -205,17 +211,17 @@ as `summary`, `diagnosis`, `fix`, and
   without changing the underlying analysis; `summary` and `raw` map to quick and
   detailed rendering modes respectively; `evidence` and `fix` emit narrow single-purpose
   slices of the top result.
-- Rule-by-rule evaluation and artifact re-rendering remain internal
-  diagnostics, not separate shipped command surfaces.
+- `--show-evidence` and `--show-scoring` are compatibility aliases for detailed
+  mode, not independently configurable report features. There is no trace command.
+- Selecting a non-winning result rebuilds its fingerprint, artifact, and output
+  hash, and drops context derived for the old winner. Selection changes the output
+  projection, not the diagnosis recorded by the original analyze run.
 - non-TTY and no-color environments fall back to plain output
 
 The stable analysis JSON schema is additive. Beyond the ranked results, it may
 also include:
 
 - `pack_provenance` when one or more packs contributed playbooks
-- `metrics` when sufficient explicit history exists to compute TSS, FPC, or PHI
-- `policy` when a deterministic advisory recommendation can be derived from
-  those metrics
 - `input_hash` and `output_hash` when local history is enabled for
   repeated-run determinism checks
 - result-level `signature_hash` and recurrence fields
@@ -241,46 +247,39 @@ When present, JSON and text workflow output may also carry:
 
 - `ranking_hints`
 - `delta_hints`
-- `metrics_hints`
-- `policy_hints`
 - the embedded failure `artifact`
 - a structured `remediation` block with commands, patch suggestions, and CI config diff hints
 
 Absent data remains absent. Faultline does not invent placeholder values for
 missing history or policy inputs.
 
-## Architectural gates (pre-Team Phase 1)
+Metrics, policy, and quarantine hints remain roadmap proposals; they are not
+fields emitted by the current runtime schema.
 
-Two structural decisions must be made before Team Phase 1 features land. They
-are recorded here so they remain visible and do not drift into undecided state.
+## Core/Team package enforcement
 
-### `internal/app` sub-package decomposition
+Team sync lives in `internal/app/team`; API transport and credentials live in
+`internal/teams`. Core `internal/app` does not depend on either package. The
+hidden sync command is the explicit bridge; login is never a prerequisite for
+local diagnosis. Tests in `internal/cli/team_boundary_test.go` check Core command
+imports and the full Core application dependency graph.
 
-`internal/app` owns the shipped core use-cases plus maintainer fixture workflows.
-As Team features arrive,
-new use-cases must not land in `internal/app` without first establishing a
-sub-package boundary. The pattern to follow:
+The distributed binary intentionally includes hidden auth/sync companion commands.
+This is package and runtime opt-in isolation, not a separate build-tagged Core
+binary. Build-tag variants are deferred until there is a real packaging need;
+the former pre-Team promise of mandatory build tags did not describe the shipped
+artifact. New Team use-cases must stay outside the Core application graph.
 
-- Extract one or two use-cases into `internal/app/<name>` sub-packages.
-- Keep shared option types (`AnalyzeOptions`, `OutputOptions`, etc.) in
-  `internal/app` for backward compatibility with `internal/cli` callers.
-- New Team use-cases belong in `internal/app/team/<name>`, not in the top-level
-  `internal/app` package.
+## Diagnosis and delivery conventions
 
-**Status (2026-05-01):** not yet decomposed. Must be resolved before Team Phase 1
-adds any new use-cases. Tracked as a blocking pre-condition for Team Phase 1.
+Analyze, fix, workflow, and batch share Git/reranking defaults and override flags.
+Source inspection uses its inspected repository instead. Engine construction is
+request-scoped where callers supply cancellation; Git subprocesses inherit that
+context as well as their own timeout. Already-buffered logs use `AnalyzeBytes`
+rather than being read into another whole-input buffer.
 
-### Core/Team boundary enforcement
-
-The Core/Team commercial boundary is currently prose-documented (see
-`docs/release-boundary.md`) and not enforced by Go build tags or package structure.
-
-**Decision (2026-05-01):** accept prose documentation as sufficient for the
-current Core-only surface. Enforce via code structure when Team Phase 1 begins:
-Team use-cases must live in a distinct package path (e.g. `internal/app/team/`)
-that is absent from all Core command import chains. A CI lint step verifying that
-Core command files do not import `internal/app/team` should ship alongside the
-first Team feature, not after.
-
-Build tag enforcement is not required before Team Phase 1 begins. It is required
-to ship with the first Team feature.
+Release archives are built by `tools/release-archive` using stable ordering,
+permissions, owner metadata, timestamps, and gzip headers. Checksums accompany
+all archives; smoke tests verify them and `make release-repro` compares two
+native builds byte-for-byte. Catalogue and accepted-fixture coverage checks are
+also part of the release gate.

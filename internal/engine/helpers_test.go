@@ -5,31 +5,10 @@ import (
 	"testing"
 
 	"faultline/internal/detectors"
-	"faultline/internal/model"
 	"faultline/internal/repo"
 	"faultline/internal/repo/topology"
 	"faultline/internal/scoring"
 )
-
-func TestDedupeSortedStringsBasic(t *testing.T) {
-	got := dedupeSortedStrings([]string{"b", "a", "b", "  ", "", "c"})
-	want := []string{"a", "b", "c"}
-	if len(got) != len(want) {
-		t.Fatalf("dedupeSortedStrings: got %v, want %v", got, want)
-	}
-	for i := range got {
-		if got[i] != want[i] {
-			t.Errorf("dedupeSortedStrings[%d] = %q, want %q", i, got[i], want[i])
-		}
-	}
-}
-
-func TestDedupeSortedStringsNilInput(t *testing.T) {
-	got := dedupeSortedStrings(nil)
-	if len(got) != 0 {
-		t.Fatalf("expected empty, got %v", got)
-	}
-}
 
 func TestChangedFilesFromChangeSet(t *testing.T) {
 	cs := detectors.ChangeSet{
@@ -150,60 +129,6 @@ func TestDriftSignalsFromSignals(t *testing.T) {
 	hints := driftSignalsFromSignals(sigs, 5)
 	if len(hints) != 2 {
 		t.Fatalf("expected 2 drift hints (1 revert + 1 repeated dir), got %v", hints)
-	}
-}
-
-func TestMergeRepoStatesNilInputReturnsNil(t *testing.T) {
-	if got := mergeRepoStates(nil, nil); got != nil {
-		t.Fatalf("expected nil for all-nil inputs, got %#v", got)
-	}
-}
-
-func TestMergeRepoStatesMergesFiles(t *testing.T) {
-	a := &scoring.RepoState{ChangedFiles: []string{"a.go"}, Root: "/root"}
-	b := &scoring.RepoState{ChangedFiles: []string{"b.go"}, Provider: "github-actions"}
-	merged := mergeRepoStates(a, b)
-	if merged == nil {
-		t.Fatal("expected non-nil merged state")
-	}
-	if merged.Root != "/root" {
-		t.Errorf("expected root /root, got %q", merged.Root)
-	}
-	if merged.Provider != "github-actions" {
-		t.Errorf("expected provider github-actions, got %q", merged.Provider)
-	}
-	if len(merged.ChangedFiles) != 2 {
-		t.Errorf("expected 2 changed files, got %v", merged.ChangedFiles)
-	}
-}
-
-func TestMergeRepoStatesDedupesFiles(t *testing.T) {
-	a := &scoring.RepoState{ChangedFiles: []string{"shared.go", "only-a.go"}}
-	b := &scoring.RepoState{ChangedFiles: []string{"shared.go", "only-b.go"}}
-	merged := mergeRepoStates(a, b)
-	if len(merged.ChangedFiles) != 3 {
-		t.Errorf("expected 3 unique changed files, got %v", merged.ChangedFiles)
-	}
-}
-
-func TestCloneDeltaEnvDiffEngine(t *testing.T) {
-	if got := cloneDeltaEnvDiff(nil); got != nil {
-		t.Fatalf("expected nil for nil input, got %#v", got)
-	}
-	in := map[string]model.DeltaEnvChange{
-		"GO_VERSION": {Baseline: "1.21", Current: "1.22"},
-	}
-	out := cloneDeltaEnvDiff(in)
-	if out == nil {
-		t.Fatal("expected non-nil output")
-	}
-	if out["GO_VERSION"].Baseline != "1.21" {
-		t.Errorf("expected Baseline 1.21, got %q", out["GO_VERSION"].Baseline)
-	}
-	// Mutating original should not affect clone
-	in["GO_VERSION"] = model.DeltaEnvChange{Baseline: "mutated"}
-	if out["GO_VERSION"].Baseline != "1.21" {
-		t.Errorf("clone was mutated by original modification")
 	}
 }
 

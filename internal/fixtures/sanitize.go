@@ -219,11 +219,7 @@ func FormatSanitizeResults(results []SanitizeResult, jsonOut bool) (string, erro
 				Replacements: []jsonSanitizeReplacement{},
 			}
 			for _, rep := range r.Replacements {
-				jr.Replacements = append(jr.Replacements, jsonSanitizeReplacement{
-					Pattern: rep.Pattern,
-					Field:   rep.Field,
-					Count:   rep.Count,
-				})
+				jr.Replacements = append(jr.Replacements, jsonSanitizeReplacement(rep))
 			}
 			out = append(out, jr)
 		}

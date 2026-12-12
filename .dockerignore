@@ -5,3 +5,5 @@ bin
 tmp
 *.log
 coverage.out
+catalogue
+catalogue.tar.gz

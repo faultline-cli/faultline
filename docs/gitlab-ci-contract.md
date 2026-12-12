@@ -16,9 +16,8 @@ These contracts already exist in the CLI and should remain the integration bound
 
 `workflow.v1` is the deterministic handoff contract for downstream scripts and agents. Additive fields are allowed; silent removals or renames are not.
 
-Current additive workflow JSON may also carry `ranking_hints`, `delta_hints`,
-`metrics_hints`, and `policy_hints` when the underlying analysis has enough
-explicit context. Those fields should remain optional and omitted when absent.
+Current workflow JSON may carry optional `ranking_hints` and `delta_hints`.
+Metrics and policy hints are roadmap proposals, not shipped fields.
 
 ## Design Rules
 

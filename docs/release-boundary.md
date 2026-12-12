@@ -88,7 +88,9 @@ onboarding narrative.
 
 ### Complete Now
 
-- `report` as a local-only recurrence summary over stored `analyze` runs
+- `report` as a checkout-scoped recurrence summary over stored `analyze` runs
+- automatic scoped analyze recording with explicit opt-in recurrence output;
+  legacy user-global stores are not read or migrated implicitly
 - explicit `--playbook-pack` flags for deterministic local catalog composition
 - hidden `fixtures` commands for corpus curation and maintainer workflows
 
@@ -104,16 +106,14 @@ diagnosis path.
 
 ### Team-Gated Commands
 
-These commands or modes require Team auth and backend state:
+The hidden `faultline sync` companion pushes local failure artifacts only when
+explicitly invoked and requires Team credentials/backend state. Hidden auth
+commands manage that upgrade path. Core analysis remains offline regardless of
+whether credentials are stored. Team sync is isolated in `internal/app/team`;
+Core imports and its application dependency graph are checked by tests.
 
-- `faultline sync` (explicit push of local failure artifacts to Team state)
-- `faultline policy apply`
-- `faultline analyze <log> --report` (enriched mode)
-
-Expected behavior pattern:
-
-- without Team auth: deterministic local output only
-- with Team auth: deterministic local output plus Team enrichment
+`faultline policy apply` and `analyze --report` are proposals, not registered
+commands/flags in this release. Do not document them as available enrichments.
 
 Auth and upgrade model:
 
@@ -171,6 +171,10 @@ The repository is release-ready only when all of these stay true:
 - `make test` passes
 - `make review` passes after playbook or pattern changes
 - `make fixture-check` passes on the accepted real corpus baseline
+- `make coverage-check` verifies positive fixture evidence for every log playbook
+- `make catalogue-validate` checks resolved entries and the exact exported file set
+- `make release-repro` confirms byte-reproducible native archives; checksum
+  manifests accompany release assets and are verified before installation
 - `make bayes-check` passes because Bayes is default ranking behavior
 - `make docs-check` passes so generated failure docs stay aligned with bundled playbooks
 - `make cli-smoke` passes against checked-in examples and workflow snapshots
@@ -178,7 +182,7 @@ The repository is release-ready only when all of these stay true:
 
 ## Bayes Promotion
 
-`--bayes` was promoted to the default in v0.4.5. The Bayesian-inspired reranking layer is now active by default on the shipped analysis commands (`analyze`, `workflow`). Pass `--bayes=false` to disable it and revert to the deterministic baseline scorer.
+`--bayes` was promoted to the default in v0.4.5. The Bayesian-inspired reranking layer is now active by default on the shipped diagnosis commands (`analyze`, `workflow`, `fix`, `batch`, and source `inspect`). Pass `--bayes=false` to disable it and revert to the deterministic baseline scorer.
 
 Promotion criteria satisfied before v0.4.5:
 

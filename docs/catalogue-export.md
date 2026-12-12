@@ -81,7 +81,7 @@ The `generated_at` value is deterministic. The exporter uses
 # Generate catalogue/ in the repo root
 make catalogue-export
 
-# Generate and then validate output files exist
+# Generate, then validate entries, frontmatter, manifest count, and exact file set
 make catalogue-validate
 ```
 
@@ -99,7 +99,21 @@ make build
   --commit "$(git rev-parse HEAD)"
 ```
 
-All flags:
+The exporter uses the same validated, inheritance/composition-resolved playbooks
+as analysis. It generates into a sibling staging directory and validates before
+publication. Existing output must be empty or a valid generated catalogue with
+no unexpected files or symlinks. Replacement removes obsolete generated pages;
+failed generation leaves the previous output intact. Publication uses a backup
+rename and restores it if the final rename fails (not a filesystem-wide atomic
+swap). Source/output overlap is rejected.
+
+Validate existing output independently with:
+
+```bash
+./bin/faultline catalogue validate catalogue
+```
+
+All export flags:
 
 | Flag        | Default                              | Description                              |
 |-------------|--------------------------------------|------------------------------------------|
@@ -112,12 +126,12 @@ All flags:
 ## GitHub Actions workflow
 
 The `.github/workflows/catalogue-export.yml` workflow runs automatically when
-playbook files or catalogue generator code change.  It:
+playbooks, generator/model/loader code, or toolchain inputs change. It:
 
 1. Runs `go test ./internal/catalogue/...`
 2. Builds the CLI with `make build`
 3. Runs `faultline catalogue export` with the GitHub SHA and repo name
-4. Validates that the expected output files are present
+4. Validates entries, frontmatter, manifest counts, and the exact generated file set
 5. Uploads `catalogue.tar.gz` as a GitHub Actions artifact (30-day retention)
 
 ### Syncing into the Teams repository
@@ -145,6 +159,9 @@ The catalogue package enforces the following invariants:
 - Every entry must have a `failure_id`, `title`, and `description`
 - Slugs within the same export must be unique
 - `catalogue.json` and `catalogue.manifest.json` must be valid JSON
+- Manifest count must equal index length and the Markdown page set must match
+- Page frontmatter must match its index entry
+- Unexpected paths and symlinks are rejected
 
 Validation runs automatically during export.  You can also call the validator
 functions directly from the `internal/catalogue` package:
@@ -153,8 +170,8 @@ functions directly from the `internal/catalogue` package:
 if err := catalogue.ValidateEntries(entries); err != nil {
     // handle invalid entries
 }
-if err := catalogue.ValidateJSON(data); err != nil {
-    // handle invalid JSON
+if err := catalogue.ValidateDirectory("catalogue"); err != nil {
+    // handle invalid manifest, page metadata, or unexpected/missing files
 }
 ```
 

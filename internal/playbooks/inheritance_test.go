@@ -7,14 +7,6 @@ import (
 	"faultline/internal/model"
 )
 
-// helper builds a minimal Playbook for use in inheritance tests.
-func pbWith(id, extends string) model.Playbook {
-	return model.Playbook{
-		ID:      id,
-		Extends: extends,
-	}
-}
-
 // TestResolvePlaybookInheritanceNoCycles verifies that a cycle in the extends
 // graph is rejected at load time.
 func TestResolvePlaybookInheritanceCycleDetected(t *testing.T) {

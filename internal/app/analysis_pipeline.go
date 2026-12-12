@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -10,22 +9,22 @@ import (
 	"faultline/internal/model"
 )
 
-type loadedAnalysisInput struct {
-	Analysis  *model.Analysis
-	Lines     []model.Line
-	Playbooks []model.Playbook
-}
-
 func analyzeLog(ctx context.Context, r io.Reader, source string, opts AnalyzeOptions, surface string, persist bool) (*model.Analysis, error) {
-	return analyzeLogWithEngine(ctx, engine.New(logEngineOptions(opts)), r, source, opts, surface, persist)
+	return analyzeLogWithEngine(ctx, engine.NewWithContext(ctx, logEngineOptions(opts)), r, source, opts, surface, persist)
 }
 
 func analyzeLogWithEngine(ctx context.Context, eng *engine.Engine, r io.Reader, source string, opts AnalyzeOptions, surface string, persist bool) (*model.Analysis, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	data, err := engine.ReadLogInput(r)
 	if err != nil {
 		return nil, err
 	}
-	a, err := eng.AnalyzeReader(bytes.NewReader(data))
+	a, err := eng.AnalyzeBytes(data)
+	if contextErr := ctx.Err(); contextErr != nil {
+		return nil, contextErr
+	}
 	if a != nil {
 		a.Source = source
 	}
@@ -37,28 +36,6 @@ func analyzeLogWithEngine(ctx context.Context, eng *engine.Engine, r io.Reader, 
 		}
 	}
 	return a, err
-}
-
-func loadAnalysisInput(ctx context.Context, r io.Reader, source string, opts AnalyzeOptions) (loadedAnalysisInput, error) {
-	data, err := engine.ReadLogInput(r)
-	if err != nil {
-		return loadedAnalysisInput{}, err
-	}
-	lines, err := engine.ReadLines(bytes.NewReader(data))
-	if err != nil {
-		return loadedAnalysisInput{}, err
-	}
-	eng := engine.New(logEngineOptions(opts))
-	pbs, err := eng.Playbooks()
-	if err != nil {
-		return loadedAnalysisInput{}, err
-	}
-	analysis, err := analyzeLogWithEngine(ctx, eng, bytes.NewReader(data), source, opts, "trace", false)
-	return loadedAnalysisInput{
-		Analysis:  analysis,
-		Lines:     lines,
-		Playbooks: pbs,
-	}, err
 }
 
 func logEngineOptions(opts AnalyzeOptions) engine.Options {
