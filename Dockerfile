@@ -9,7 +9,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/faultline ./cmd
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN addgroup -S faultline && adduser -S -G faultline faultline
 WORKDIR /workspace
 ENV HOME=/home/faultline
